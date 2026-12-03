@@ -301,8 +301,9 @@ const csp = (extra = {}) => Object.entries({
   'default-src': "'self'",
   'img-src': "'self' data: blob:",
   'style-src': "'self'",
-  'script-src': "'self'",
-  'connect-src': "'self'",
+  // Cloudflare Web Analytics (cookie-free) is allowed in case the owner turns it on.
+  'script-src': "'self' https://static.cloudflareinsights.com",
+  'connect-src': "'self' https://cloudflareinsights.com",
   'frame-src': frames,
   'form-action': "'self'",
   'base-uri': "'self'",
@@ -326,7 +327,7 @@ write('_headers', `/*
   ! Content-Security-Policy
   X-Robots-Tag: noindex, nofollow
   Cache-Control: no-cache
-  Content-Security-Policy: ${csp({ 'connect-src': "'self' https://api.github.com https://api.telegram.org", 'img-src': "'self' data: blob: https://avatars.githubusercontent.com", 'frame-src': "'none'", 'frame-ancestors': "'none'" })}
+  Content-Security-Policy: ${csp({ 'connect-src': "'self' https://api.github.com https://api.telegram.org https://cloudflareinsights.com", 'img-src': "'self' data: blob: https://avatars.githubusercontent.com", 'frame-src': "'none'", 'frame-ancestors': "'none'" })}
 `);
 write('_routes.json', JSON.stringify({ version: 1, include: ['/api/*'], exclude: [] }));
 

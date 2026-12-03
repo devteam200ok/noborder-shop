@@ -130,7 +130,7 @@ Your data lives in `shop/`; everything else is the shop software. To update, cop
 - Prices are always recalculated on the server from your files.
 - Payment keys live only in Cloudflare secrets. Card details are entered on Stripe or PayPal, never on your shop.
 - The admin uses your GitHub token from your own browser and sends it only to GitHub and to your shop's own API. Use a fine-grained token limited to your shop repository.
-- Pages are served with a strict Content Security Policy and no third-party scripts. Google and Facebook embeds load only on the About page.
+- Pages are served with a strict Content Security Policy and no third-party scripts. Google and Facebook embeds load only on the About page. If you turn on Cloudflare Web Analytics (cookie-free visit counts) for your domain, the policy allows it.
 
 ## Licence
 
