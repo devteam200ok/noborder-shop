@@ -1,0 +1,28 @@
+{
+  "name": "noborder-shop",
+  "version": "1.0.0",
+  "description": "A free, open-source online shop that runs on Cloudflare's free plan. 50+ languages, Stripe, PayPal, bank transfer and chat orders. No database: your shop is a folder of files.",
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "homepage": "https://www.nobordermarket.org/",
+  "repository": { "type": "git", "url": "https://github.com/devteam200ok/noborder-shop.git" },
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "build": "node src/build.mjs",
+    "check": "node src/build.mjs --check && node scripts/check-locales.mjs",
+    "dev": "node src/build.mjs && wrangler dev --env local",
+    "dev:ai": "node src/build.mjs && wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "^4.50.0"
+  },
+  "cloudflare": {
+    "bindings": {
+      "AI": { "description": "Workers AI, used by the admin to translate product text. Free daily allowance." },
+      "ASSETS": { "description": "Your shop's pages and images." }
+    }
+  }
+}

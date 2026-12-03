@@ -1,0 +1,109 @@
+{
+  "name": {
+    "en": "Handwoven Cotton Scarf",
+    "ar": "وشاح قطني منسوج يدويًا",
+    "es": "Bufanda de algodón tejida a mano",
+    "fr": "Écharpe en coton tissée main",
+    "id": "Syal Katun Tenun Tangan",
+    "ja": "手織りコットンストール",
+    "ko": "손으로 짠 면 스카프",
+    "pt": "Echarpe de algodão tecida à mão",
+    "th": "ผ้าพันคอฝ้ายทอมือ",
+    "vi": "Khăn quàng cotton dệt tay",
+    "zh-Hans": "手织棉围巾",
+    "de": "Handgewebter Baumwollschal"
+  },
+  "price": 28,
+  "category": "textiles",
+  "images": [
+    "images/products/cotton-scarf-1.webp",
+    "images/products/cotton-scarf-2.webp"
+  ],
+  "description": {
+    "en": "Woven on a wooden hand loom from soft cotton and coloured with plant dyes. Light enough for warm days, cosy in the evening.\n\n- 180 × 60 cm\n- Hand wash cold",
+    "ar": "منسوج على نول يدوي خشبي من قطن ناعم، ومصبوغ بأصباغ نباتية. خفيف بما يكفي للأيام الدافئة، ودافئ في المساء.\n\n- 180 × 60 cm\n- يُغسل يدويًا بماء بارد",
+    "es": "Tejida en un telar manual de madera con algodón suave y teñida con tintes vegetales. Lo bastante ligera para los días cálidos y acogedora por la noche.\n\n- 180 × 60 cm\n- Lavar a mano con agua fría",
+    "fr": "Tissée sur un métier à tisser manuel en bois dans un coton doux, puis teinte avec des teintures végétales. Assez légère pour les journées chaudes, douillette le soir.\n\n- 180 × 60 cm\n- Lavage à la main à l’eau froide",
+    "id": "Ditenun dengan alat tenun kayu dari katun yang lembut dan diwarnai dengan pewarna alami dari tumbuhan. Cukup ringan untuk hari yang hangat, tetap nyaman di malam hari.\n\n- 180 × 60 cm\n- Cuci tangan dengan air dingin",
+    "ja": "やわらかなコットンを木製の手織り機で織り、草木染めで色づけしました。暖かい日にも使える軽さで、夕方には心地よく体を包みます。\n\n- 180 × 60 cm\n- 冷水で手洗い",
+    "ko": "부드러운 면사를 나무 베틀로 짜고 식물성 염료로 물들였습니다. 따뜻한 날에도 가볍게 두르기 좋고, 저녁에는 포근하게 감싸 줍니다.\n\n- 180 × 60 cm\n- 찬물에 손세탁",
+    "pt": "Tecida em tear manual de madeira com algodão macio e tingida com corantes vegetais. Leve para os dias quentes e aconchegante à noite.\n\n- 180 × 60 cm\n- Lavar à mão em água fria",
+    "th": "ทอด้วยกี่ไม้จากฝ้ายเนื้อนุ่ม ย้อมด้วยสีจากพืช เบาสบายในวันอากาศร้อน และอบอุ่นในยามเย็น\n\n- 180 × 60 cm\n- ซักมือด้วยน้ำเย็น",
+    "vi": "Dệt trên khung cửi gỗ thủ công từ sợi cotton mềm và nhuộm bằng màu thực vật. Đủ nhẹ để dùng vào những ngày nóng, lại ấm áp khi trời về tối.\n\n- 180 × 60 cm\n- Giặt tay bằng nước lạnh",
+    "zh-Hans": "用柔软的棉线在木制手工织布机上织成，并以植物染料染色。轻盈适合温暖的白天，傍晚围上也很舒适。\n\n- 180 × 60 cm\n- 冷水手洗",
+    "de": "Auf einem hölzernen Handwebstuhl aus weicher Baumwolle gewebt und mit Pflanzenfarben gefärbt. Leicht genug für warme Tage, kuschelig am Abend.\n\n- 180 × 60 cm\n- Kalt von Hand waschen"
+  },
+  "options": [
+    {
+      "name": {
+        "en": "Colour",
+        "ar": "اللون",
+        "es": "Color",
+        "fr": "Couleur",
+        "id": "Warna",
+        "ja": "カラー",
+        "ko": "색상",
+        "pt": "Cor",
+        "th": "สี",
+        "vi": "Màu sắc",
+        "zh-Hans": "颜色",
+        "de": "Farbe"
+      },
+      "values": [
+        {
+          "name": {
+            "en": "Indigo",
+            "ar": "نيلي",
+            "es": "Índigo",
+            "fr": "Indigo",
+            "id": "Indigo",
+            "ja": "藍色",
+            "ko": "인디고",
+            "pt": "Índigo",
+            "th": "คราม",
+            "vi": "Xanh chàm",
+            "zh-Hans": "靛蓝",
+            "de": "Indigo"
+          },
+          "price": 0
+        },
+        {
+          "name": {
+            "en": "Rust",
+            "ar": "صدئي",
+            "es": "Óxido",
+            "fr": "Rouille",
+            "id": "Merah bata",
+            "ja": "赤茶色",
+            "ko": "벽돌색",
+            "pt": "Ferrugem",
+            "th": "สีสนิม",
+            "vi": "Nâu đỏ",
+            "zh-Hans": "铁锈红",
+            "de": "Rost"
+          },
+          "price": 0
+        },
+        {
+          "name": {
+            "en": "Sand",
+            "ar": "رملي",
+            "es": "Arena",
+            "fr": "Sable",
+            "id": "Pasir",
+            "ja": "砂色",
+            "ko": "샌드",
+            "pt": "Areia",
+            "th": "สีทราย",
+            "vi": "Màu cát",
+            "zh-Hans": "沙色",
+            "de": "Sand"
+          },
+          "price": 0,
+          "soldOut": true
+        }
+      ]
+    }
+  ],
+  "order": 3
+}

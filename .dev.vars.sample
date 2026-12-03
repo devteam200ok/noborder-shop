@@ -1,0 +1,20 @@
+# Copy this file to .dev.vars for local testing with `npm run dev`.
+# On Cloudflare, add the same names as secrets: your Worker → Settings →
+# Variables and Secrets → Add → type "Secret". Every line is optional.
+
+# Stripe (cards, Apple Pay, Google Pay). A restricted key (rk_…) with
+# Checkout Sessions: Write and PaymentIntents: Write is enough.
+STRIPE_SECRET_KEY=
+# Optional, only if you add a webhook in Stripe for /api/stripe/webhook
+STRIPE_WEBHOOK_SECRET=
+
+# PayPal REST app (developer.paypal.com → Apps & Credentials)
+PAYPAL_CLIENT_ID=
+PAYPAL_CLIENT_SECRET=
+# Optional: live or sandbox. Found automatically when empty.
+PAYPAL_ENV=
+
+# Order notifications (optional)
+TELEGRAM_BOT_TOKEN=
+TELEGRAM_CHAT_ID=
+NOTIFY_WEBHOOK_URL=

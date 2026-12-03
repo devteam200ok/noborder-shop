@@ -1,0 +1,37 @@
+{
+  "name": {
+    "en": "Ceramic Incense Holder",
+    "ar": "حامل بخور خزفي",
+    "es": "Portaincienso de cerámica",
+    "fr": "Porte-encens en céramique",
+    "id": "Tempat Dupa Keramik",
+    "ja": "陶器のお香立て",
+    "ko": "도자기 인센스 홀더",
+    "pt": "Incensário de cerâmica",
+    "th": "ที่วางธูปหอมเซรามิก",
+    "vi": "Đế cắm nhang bằng gốm",
+    "zh-Hans": "陶瓷香插",
+    "de": "Räucherstäbchenhalter aus Keramik"
+  },
+  "price": 12,
+  "compareAt": 15,
+  "category": "ceramics",
+  "images": [
+    "images/products/incense-holder-1.webp"
+  ],
+  "description": {
+    "en": "A small, round holder in a soft sage-green matte glaze. It catches the ash and fits any standard incense stick.",
+    "ar": "حامل صغير مستدير بطلاء مطفأ بلون أخضر مريمي هادئ. يلتقط الرماد ويناسب أي عود بخور قياسي.",
+    "es": "Un portaincienso pequeño y redondo, con un suave esmalte mate verde salvia. Recoge la ceniza y sirve para cualquier varilla de incienso estándar.",
+    "fr": "Un petit porte-encens rond, à l’émail mat d’un doux vert sauge. Il recueille les cendres et convient à tous les bâtonnets d’encens standard.",
+    "id": "Tempat dupa kecil berbentuk bulat dengan glasir doff hijau sage yang lembut. Abunya tertampung rapi, dan muat untuk semua batang dupa ukuran standar.",
+    "ja": "やわらかなセージグリーンのマットな釉薬をかけた、小さな丸いお香立てです。灰を受け止め、一般的なスティックタイプのお香ならどれでも立てられます。",
+    "ko": "부드러운 세이지 그린 무광 유약을 입힌 작고 둥근 홀더입니다. 재를 받아 주며, 일반적인 스틱형 인센스는 모두 꽂을 수 있습니다.",
+    "pt": "Um incensário pequeno e redondo, com um suave esmalte fosco verde-sálvia. Ele segura as cinzas e serve para qualquer vareta de incenso padrão.",
+    "th": "ที่วางธูปทรงกลมขนาดเล็ก เคลือบด้านสีเขียวเสจโทนนุ่ม รองรับขี้เถ้า และใช้ได้กับธูปหอมขนาดมาตรฐานทุกแบบ",
+    "vi": "Đế cắm nhang nhỏ, tròn, phủ men mờ màu xanh sage dịu nhẹ. Đế hứng được tro và vừa với mọi loại que nhang tiêu chuẩn.",
+    "zh-Hans": "小巧的圆形香插，施以柔和的鼠尾草绿哑光釉。可以接住香灰，适用于任何标准线香。",
+    "de": "Ein kleiner, runder Halter mit sanfter, salbeigrüner Mattglasur. Er fängt die Asche auf und passt für jedes übliche Räucherstäbchen."
+  },
+  "order": 5
+}

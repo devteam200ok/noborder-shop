@@ -1,0 +1,108 @@
+{
+  "name": {
+    "en": "Gift Card",
+    "ar": "بطاقة هدية",
+    "es": "Tarjeta de regalo",
+    "fr": "Carte cadeau",
+    "id": "Kartu Hadiah",
+    "ja": "ギフトカード",
+    "ko": "기프트 카드",
+    "pt": "Vale-presente",
+    "th": "บัตรของขวัญ",
+    "vi": "Thẻ quà tặng",
+    "zh-Hans": "礼品卡",
+    "de": "Geschenkgutschein"
+  },
+  "price": 25,
+  "category": "gifts",
+  "images": [
+    "images/products/gift-card-1.webp"
+  ],
+  "description": {
+    "en": "Let someone choose their own favourite. We send the gift card code by message or email, so no shipping is needed.",
+    "ar": "دع من تحب يختار ما يفضّله بنفسه. نرسل رمز بطاقة الهدية برسالة أو بالبريد الإلكتروني، فلا حاجة إلى الشحن.",
+    "es": "Deja que esa persona elija su favorito. Enviamos el código de la tarjeta de regalo por mensaje o por correo electrónico, así que no necesita envío.",
+    "fr": "Laissez la personne choisir son coup de cœur. Nous envoyons le code de la carte cadeau par message ou par e-mail : aucune livraison n’est nécessaire.",
+    "id": "Biarkan orang tersayang memilih sendiri barang favoritnya. Kami mengirim kode kartu hadiah lewat pesan atau email, jadi tidak perlu pengiriman.",
+    "ja": "贈る相手に、お好きなものを選んでいただけます。ギフトカードのコードはメッセージまたはメールでお送りするため、配送は不要です。",
+    "ko": "받는 분이 마음에 드는 상품을 직접 고를 수 있습니다. 기프트 카드 코드는 메시지나 이메일로 보내 드리므로 배송이 필요 없습니다.",
+    "pt": "Deixe que a pessoa escolha o que mais gostar. Enviamos o código do vale-presente por mensagem ou e-mail, então não precisa de entrega.",
+    "th": "ให้คนพิเศษได้เลือกชิ้นที่ชอบเอง เราส่งรหัสบัตรของขวัญทางข้อความหรืออีเมล จึงไม่ต้องจัดส่ง",
+    "vi": "Để người nhận tự chọn món mình thích nhất. Chúng tôi gửi mã thẻ quà tặng qua tin nhắn hoặc email, nên không cần giao hàng.",
+    "zh-Hans": "让对方挑选自己喜欢的商品。我们会通过消息或电子邮件发送礼品卡代码，无需配送。",
+    "de": "Lassen Sie jemanden sein Lieblingsstück selbst aussuchen. Wir senden den Gutscheincode per Nachricht oder E-Mail, ein Versand ist also nicht nötig."
+  },
+  "options": [
+    {
+      "name": {
+        "en": "Amount",
+        "ar": "المبلغ",
+        "es": "Valor",
+        "fr": "Montant",
+        "id": "Nominal",
+        "ja": "金額",
+        "ko": "금액",
+        "pt": "Valor",
+        "th": "มูลค่า",
+        "vi": "Mệnh giá",
+        "zh-Hans": "金额",
+        "de": "Betrag"
+      },
+      "values": [
+        {
+          "name": {
+            "en": "$25",
+            "ar": "$25",
+            "es": "$25",
+            "fr": "$25",
+            "id": "$25",
+            "ja": "$25",
+            "ko": "$25",
+            "pt": "$25",
+            "th": "$25",
+            "vi": "$25",
+            "zh-Hans": "$25",
+            "de": "$25"
+          },
+          "price": 0
+        },
+        {
+          "name": {
+            "en": "$50",
+            "ar": "$50",
+            "es": "$50",
+            "fr": "$50",
+            "id": "$50",
+            "ja": "$50",
+            "ko": "$50",
+            "pt": "$50",
+            "th": "$50",
+            "vi": "$50",
+            "zh-Hans": "$50",
+            "de": "$50"
+          },
+          "price": 25
+        },
+        {
+          "name": {
+            "en": "$100",
+            "ar": "$100",
+            "es": "$100",
+            "fr": "$100",
+            "id": "$100",
+            "ja": "$100",
+            "ko": "$100",
+            "pt": "$100",
+            "th": "$100",
+            "vi": "$100",
+            "zh-Hans": "$100",
+            "de": "$100"
+          },
+          "price": 75
+        }
+      ]
+    }
+  ],
+  "shipping": false,
+  "order": 8
+}

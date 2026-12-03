@@ -1,0 +1,18 @@
+name: Test
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  test:
+    # Runs only in the main NoBorder Shop repository, not in shops made from it.
+    if: github.repository == 'devteam200ok/noborder-shop'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node src/build.mjs
+      - run: node scripts/check-locales.mjs
+      - run: node --test tests/*.test.mjs

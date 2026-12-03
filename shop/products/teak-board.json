@@ -1,0 +1,107 @@
+{
+  "name": {
+    "en": "Teak Serving Board",
+    "ar": "لوح تقديم من خشب الساج",
+    "es": "Tabla de servir de teca",
+    "fr": "Planche de service en teck",
+    "id": "Talenan Saji Kayu Jati",
+    "ja": "チーク材のサービングボード",
+    "ko": "티크 서빙 보드",
+    "pt": "Tábua de servir de teca",
+    "th": "เขียงเสิร์ฟไม้สัก",
+    "vi": "Thớt gỗ tếch bày đồ ăn",
+    "zh-Hans": "柚木餐板",
+    "de": "Servierbrett aus Teakholz"
+  },
+  "price": 36,
+  "category": "kitchen",
+  "images": [
+    "images/products/teak-board-1.webp"
+  ],
+  "description": {
+    "en": "Cut from reclaimed teak and finished with food-safe oil. Use it for bread, cheese and fruit, or as a little tray.\n\n- Wipe clean, do not soak\n- Oil now and then to keep the shine",
+    "ar": "مقطوع من خشب ساج معاد استخدامه، ومُعالج بزيت آمن للطعام. استخدمه للخبز والجبن والفاكهة، أو كصينية صغيرة.\n\n- يُمسح للتنظيف ولا يُنقع في الماء\n- ادهنه بالزيت من حين لآخر ليحافظ على لمعانه",
+    "es": "Hecha con teca recuperada y acabada con aceite apto para uso alimentario. Úsala para pan, queso y fruta, o como pequeña bandeja.\n\n- Límpiala con un paño, no la dejes en remojo\n- Aplícale aceite de vez en cuando para mantener el brillo",
+    "fr": "Taillée dans du teck de récupération et finie avec une huile alimentaire. Pour le pain, le fromage et les fruits, ou comme petit plateau.\n\n- Essuyer avec un chiffon, ne pas laisser tremper\n- Huiler de temps en temps pour garder son éclat",
+    "id": "Dibuat dari kayu jati daur ulang dan diberi lapisan minyak yang aman untuk makanan. Gunakan untuk roti, keju, dan buah, atau sebagai nampan kecil.\n\n- Cukup dilap, jangan direndam\n- Olesi minyak sesekali agar tetap mengilap",
+    "ja": "再生チーク材から切り出し、食品にも安全なオイルで仕上げました。パンやチーズ、フルーツをのせたり、小さなトレイとして使ったりできます。\n\n- 汚れは拭き取り、水に浸け置きしないでください\n- ときどきオイルを塗ると、つやが長持ちします",
+    "ko": "재활용 티크 원목을 잘라 식품에 안전한 오일로 마감했습니다. 빵, 치즈, 과일을 올리거나 작은 트레이로 사용해 보세요.\n\n- 물에 담가 두지 말고 닦아서 관리하세요\n- 가끔 오일을 발라 주면 윤기가 오래갑니다",
+    "pt": "Feita de teca reaproveitada e finalizada com óleo próprio para alimentos. Use para pães, queijos e frutas, ou como uma pequena bandeja.\n\n- Limpe com um pano, não deixe de molho\n- Passe óleo de vez em quando para manter o brilho",
+    "th": "ทำจากไม้สักเก่านำกลับมาใช้ใหม่ เคลือบด้วยน้ำมันที่ปลอดภัยสำหรับอาหาร ใช้เสิร์ฟขนมปัง ชีส และผลไม้ หรือใช้เป็นถาดเล็กๆ ก็ได้\n\n- เช็ดทำความสะอาด ห้ามแช่น้ำ\n- ทาน้ำมันเป็นครั้งคราวเพื่อรักษาความเงางาม",
+    "vi": "Làm từ gỗ tếch tái sử dụng và hoàn thiện bằng dầu an toàn cho thực phẩm. Dùng để bày bánh mì, phô mai và trái cây, hoặc làm một chiếc khay nhỏ.\n\n- Lau sạch, không ngâm nước\n- Thỉnh thoảng thoa dầu để giữ độ bóng",
+    "zh-Hans": "以回收柚木切制而成，并用食品级护木油处理。可以盛放面包、奶酪和水果，也可以当作小托盘。\n\n- 擦拭清洁，请勿浸泡\n- 不时上油，保持光泽",
+    "de": "Aus wiederverwendetem Teakholz geschnitten und mit lebensmittelechtem Öl behandelt. Für Brot, Käse und Obst oder als kleines Tablett.\n\n- Feucht abwischen, nicht einweichen\n- Ab und zu ölen, damit es schön glänzt"
+  },
+  "options": [
+    {
+      "name": {
+        "en": "Size",
+        "ar": "المقاس",
+        "es": "Tamaño",
+        "fr": "Taille",
+        "id": "Ukuran",
+        "ja": "サイズ",
+        "ko": "사이즈",
+        "pt": "Tamanho",
+        "th": "ขนาด",
+        "vi": "Kích thước",
+        "zh-Hans": "尺寸",
+        "de": "Größe"
+      },
+      "values": [
+        {
+          "name": {
+            "en": "Small (30 cm)",
+            "ar": "صغير (30 cm)",
+            "es": "Pequeña (30 cm)",
+            "fr": "Petite (30 cm)",
+            "id": "Kecil (30 cm)",
+            "ja": "小（30 cm）",
+            "ko": "소 (30 cm)",
+            "pt": "Pequena (30 cm)",
+            "th": "เล็ก (30 cm)",
+            "vi": "Nhỏ (30 cm)",
+            "zh-Hans": "小号（30 cm）",
+            "de": "Klein (30 cm)"
+          },
+          "price": 0
+        },
+        {
+          "name": {
+            "en": "Medium (40 cm)",
+            "ar": "متوسط (40 cm)",
+            "es": "Mediana (40 cm)",
+            "fr": "Moyenne (40 cm)",
+            "id": "Sedang (40 cm)",
+            "ja": "中（40 cm）",
+            "ko": "중 (40 cm)",
+            "pt": "Média (40 cm)",
+            "th": "กลาง (40 cm)",
+            "vi": "Vừa (40 cm)",
+            "zh-Hans": "中号（40 cm）",
+            "de": "Mittel (40 cm)"
+          },
+          "price": 8
+        },
+        {
+          "name": {
+            "en": "Large (50 cm)",
+            "ar": "كبير (50 cm)",
+            "es": "Grande (50 cm)",
+            "fr": "Grande (50 cm)",
+            "id": "Besar (50 cm)",
+            "ja": "大（50 cm）",
+            "ko": "대 (50 cm)",
+            "pt": "Grande (50 cm)",
+            "th": "ใหญ่ (50 cm)",
+            "vi": "Lớn (50 cm)",
+            "zh-Hans": "大号（50 cm）",
+            "de": "Groß (50 cm)"
+          },
+          "price": 15
+        }
+      ]
+    }
+  ],
+  "order": 6
+}

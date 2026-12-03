@@ -1,0 +1,36 @@
+{
+  "name": {
+    "en": "Linen Tote Bag",
+    "ar": "حقيبة كتّان",
+    "es": "Bolsa tote de lino",
+    "fr": "Tote bag en lin",
+    "id": "Tas Tote Linen",
+    "ja": "リネンのトートバッグ",
+    "ko": "리넨 토트백",
+    "pt": "Ecobag de linho",
+    "th": "กระเป๋าโท้ทผ้าลินิน",
+    "vi": "Túi tote vải lanh",
+    "zh-Hans": "亚麻托特包",
+    "de": "Tragetasche aus Leinen"
+  },
+  "price": 24,
+  "category": "textiles",
+  "images": [
+    "images/products/linen-tote-1.webp"
+  ],
+  "description": {
+    "en": "A sturdy everyday bag sewn from natural, undyed linen with long handles that fit over the shoulder.\n\n- 38 × 42 cm\n- Inner pocket",
+    "ar": "حقيبة متينة للاستخدام اليومي، مخيطة من كتّان طبيعي غير مصبوغ، بمقبضين طويلين يناسبان حملها على الكتف.\n\n- 38 × 42 cm\n- جيب داخلي",
+    "es": "Una bolsa resistente para el día a día, cosida en lino natural sin teñir, con asas largas para llevarla al hombro.\n\n- 38 × 42 cm\n- Bolsillo interior",
+    "fr": "Un sac solide pour tous les jours, cousu dans un lin naturel non teint, avec de longues anses qui se portent à l’épaule.\n\n- 38 × 42 cm\n- Poche intérieure",
+    "id": "Tas harian yang kokoh, dijahit dari linen alami tanpa pewarna, dengan tali panjang yang pas disandang di bahu.\n\n- 38 × 42 cm\n- Kantong dalam",
+    "ja": "染めていない天然のリネンで仕立てた、毎日使える丈夫なバッグです。持ち手が長く、肩にかけられます。\n\n- 38 × 42 cm\n- 内ポケット付き",
+    "ko": "염색하지 않은 천연 리넨으로 만든 튼튼한 데일리 가방입니다. 손잡이가 길어 어깨에 멜 수 있습니다.\n\n- 38 × 42 cm\n- 안주머니",
+    "pt": "Uma bolsa resistente para o dia a dia, costurada em linho natural sem tingimento, com alças longas para usar no ombro.\n\n- 38 × 42 cm\n- Bolso interno",
+    "th": "กระเป๋าใช้ได้ทุกวัน แข็งแรงทนทาน เย็บจากผ้าลินินธรรมชาติที่ไม่ผ่านการย้อม หูยาวสะพายไหล่ได้\n\n- 38 × 42 cm\n- มีช่องเก็บของด้านใน",
+    "vi": "Chiếc túi chắc chắn để dùng hằng ngày, may từ vải lanh tự nhiên không nhuộm, quai dài vừa đủ để đeo vai.\n\n- 38 × 42 cm\n- Có túi nhỏ bên trong",
+    "zh-Hans": "用未经染色的天然亚麻缝制而成的结实日常包，长提手可以挎在肩上。\n\n- 38 × 42 cm\n- 内袋",
+    "de": "Eine robuste Tasche für jeden Tag, genäht aus naturbelassenem, ungefärbtem Leinen, mit langen Henkeln, die über die Schulter passen.\n\n- 38 × 42 cm\n- Innentasche"
+  },
+  "order": 4
+}

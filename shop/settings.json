@@ -1,0 +1,398 @@
+{
+  "name": "NoBorder Demo Shop",
+  "tagline": {
+    "en": "Handmade ceramics, textiles and wood from small makers",
+    "ar": "خزف ومنسوجات ومشغولات خشبية يدوية من حرفيين صغار",
+    "es": "Cerámica, textiles y madera hechos a mano por pequeños artesanos",
+    "fr": "Céramique, textiles et bois faits main par de petits artisans",
+    "id": "Keramik, kain tenun, dan kerajinan kayu buatan tangan dari perajin kecil",
+    "ja": "小さな工房の作り手による、手づくりの陶器・布もの・木工品",
+    "ko": "작은 공방의 작가들이 손으로 만든 도자기, 패브릭, 목공예품",
+    "pt": "Cerâmica, tecidos e madeira feitos à mão por pequenos artesãos",
+    "th": "เซรามิก ผ้าทอ และงานไม้ทำมือ จากช่างฝีมือรายย่อย",
+    "vi": "Gốm, vải dệt và đồ gỗ thủ công từ những xưởng nhỏ",
+    "zh-Hans": "小型手作工坊的手工陶瓷、布艺与木器",
+    "de": "Handgemachte Keramik, Textilien und Holzwaren aus kleinen Werkstätten"
+  },
+  "description": {
+    "en": "A sample shop made with NoBorder Shop, the free open-source shop that runs on Cloudflare. Browse, add to cart and try the checkout. Nothing here is for sale.",
+    "ar": "متجر تجريبي أُنشئ باستخدام NoBorder Shop، المتجر المجاني مفتوح المصدر الذي يعمل على Cloudflare. تصفّح المنتجات، وأضفها إلى السلة، وجرّب إتمام الطلب. لا شيء هنا معروض للبيع.",
+    "es": "Una tienda de ejemplo creada con NoBorder Shop, la tienda gratuita y de código abierto que funciona en Cloudflare. Explora, agrega productos al carrito y prueba el proceso de pago. Aquí no se vende nada.",
+    "fr": "Une boutique d’exemple créée avec NoBorder Shop, la boutique gratuite et open source qui fonctionne sur Cloudflare. Parcourez les produits, ajoutez-les au panier et essayez le paiement. Rien n’est à vendre ici.",
+    "id": "Contoh toko yang dibuat dengan NoBorder Shop, toko open-source gratis yang berjalan di Cloudflare. Lihat-lihat produk, masukkan ke keranjang, dan coba proses checkout-nya. Tidak ada barang yang benar-benar dijual di sini.",
+    "ja": "NoBorder Shopで作ったサンプルショップです。NoBorder Shopは、Cloudflareで動く無料のオープンソースのショップです。商品を見たり、カートに入れたり、購入手続きを試したりしてみてください。実際の販売は行っていません。",
+    "ko": "NoBorder Shop으로 만든 샘플 쇼핑몰입니다. NoBorder Shop은 Cloudflare에서 작동하는 무료 오픈소스 쇼핑몰입니다. 상품을 둘러보고, 장바구니에 담고, 결제 과정도 체험해 보세요. 실제로 판매하는 상품은 없습니다.",
+    "pt": "Uma loja de exemplo feita com a NoBorder Shop, a loja grátis e de código aberto que funciona na Cloudflare. Navegue, adicione produtos ao carrinho e experimente o checkout. Nada aqui está à venda.",
+    "th": "ร้านตัวอย่างที่สร้างด้วย NoBorder Shop ระบบร้านค้าออนไลน์โอเพนซอร์สฟรีที่ทำงานบน Cloudflare ลองเลือกดูสินค้า หยิบใส่ตะกร้า และทดลองขั้นตอนชำระเงินได้เลย สินค้าในร้านนี้ไม่ได้วางขายจริง",
+    "vi": "Một cửa hàng mẫu được tạo bằng NoBorder Shop, nền tảng cửa hàng mã nguồn mở miễn phí chạy trên Cloudflare. Hãy xem sản phẩm, thêm vào giỏ hàng và thử thanh toán. Không có món nào ở đây được bán thật.",
+    "zh-Hans": "这是用 NoBorder Shop 搭建的示例店铺。NoBorder Shop 是运行在 Cloudflare 上的免费开源网店系统。您可以浏览商品、加入购物车并试用结算流程。这里的商品均不出售。",
+    "de": "Ein Beispielshop, erstellt mit NoBorder Shop, dem kostenlosen Open-Source-Shop, der auf Cloudflare läuft. Stöbern Sie, legen Sie Artikel in den Warenkorb und probieren Sie die Kasse aus. Hier wird nichts verkauft."
+  },
+  "about": {
+    "en": "We are a small studio that works with makers in northern Thailand: potters, weavers and woodworkers who sell to people all over the world.\n\nEvery piece is made by hand in small batches, so colours and shapes vary a little. That is part of the charm.\n\nThis is a **demo shop**. It shows what a NoBorder Shop looks like: a product catalogue, a cart, payments, reviews and a shop that speaks your language. Make your own for free at [nobordermarket.org](https://www.nobordermarket.org/).",
+    "ar": "نحن استوديو صغير يعمل مع حرفيين في شمال تايلاند: خزّافين ونسّاجين ونجّارين يبيعون لأناس في كل أنحاء العالم.\n\nكل قطعة مصنوعة يدويًا وبكميات صغيرة، لذلك تختلف الألوان والأشكال قليلًا من قطعة إلى أخرى، وهذا جزء من جمالها.\n\nهذا **متجر تجريبي**. يعرض شكل متجر NoBorder Shop: كتالوج منتجات، وسلة تسوق، ومدفوعات، وتقييمات، ومتجر يتحدث لغتك. أنشئ متجرك مجانًا على [nobordermarket.org](https://www.nobordermarket.org/).",
+    "es": "Somos un pequeño estudio que trabaja con artesanos del norte de Tailandia: alfareros, tejedores y carpinteros que venden a personas de todo el mundo.\n\nCada pieza está hecha a mano en pequeñas tandas, así que los colores y las formas varían un poco. Eso es parte de su encanto.\n\nEsta es una **tienda de demostración**. Muestra cómo es una NoBorder Shop: un catálogo de productos, un carrito, pagos, reseñas y una tienda que habla tu idioma. Crea la tuya gratis en [nobordermarket.org](https://www.nobordermarket.org/).",
+    "fr": "Nous sommes un petit atelier qui travaille avec des artisans du nord de la Thaïlande : potiers, tisserands et artisans du bois qui vendent à des clients du monde entier.\n\nChaque pièce est faite à la main en petites séries, c’est pourquoi les couleurs et les formes varient légèrement. Cela fait partie de leur charme.\n\nCeci est une **boutique de démonstration**. Elle montre à quoi ressemble une NoBorder Shop : un catalogue de produits, un panier, des paiements, des avis et une boutique qui parle votre langue. Créez la vôtre gratuitement sur [nobordermarket.org](https://www.nobordermarket.org/).",
+    "id": "Kami adalah studio kecil yang bekerja sama dengan para perajin di Thailand utara: perajin gerabah, penenun, dan perajin kayu yang menjual karya mereka kepada pembeli di seluruh dunia.\n\nSetiap barang dibuat dengan tangan dalam jumlah kecil, jadi warna dan bentuknya sedikit berbeda-beda. Justru di situlah daya tariknya.\n\nIni adalah **toko demo**. Toko ini menunjukkan seperti apa NoBorder Shop: katalog produk, keranjang belanja, pembayaran, ulasan, dan toko yang berbicara dalam bahasa Anda. Buat toko Anda sendiri secara gratis di [nobordermarket.org](https://www.nobordermarket.org/).",
+    "ja": "私たちは、タイ北部の作り手と一緒に活動する小さな工房です。陶芸家、織り手、木工職人など、世界中のお客様に作品を届けている人たちです。\n\nどの作品も少量ずつ手づくりしているため、色や形が一つひとつ少しずつ異なります。それも魅力のひとつです。\n\nここは**デモショップ**です。NoBorder Shopで作れるショップの見本として、商品カタログ、カート、お支払い、レビュー、そしてお客様の言語で表示されるショップをご覧いただけます。ご自身のショップは[nobordermarket.org](https://www.nobordermarket.org/)で無料で作れます。",
+    "ko": "저희는 태국 북부의 작가들과 함께하는 작은 공방입니다. 전 세계 사람들에게 작품을 판매하는 도예가, 직조 작가, 목공예가들과 함께 일하고 있습니다.\n\n모든 작품은 소량씩 손으로 만들기 때문에 색과 모양이 조금씩 다릅니다. 그것 또한 수공예만의 매력입니다.\n\n이곳은 **데모 쇼핑몰**입니다. 상품 카탈로그, 장바구니, 결제, 리뷰, 그리고 고객의 언어로 소통하는 쇼핑몰까지, NoBorder Shop으로 만든 쇼핑몰이 어떤 모습인지 보여 드립니다. [nobordermarket.org](https://www.nobordermarket.org/)에서 나만의 쇼핑몰을 무료로 만들어 보세요.",
+    "pt": "Somos um pequeno estúdio que trabalha com artesãos do norte da Tailândia: ceramistas, tecelões e marceneiros que vendem para pessoas do mundo todo.\n\nCada peça é feita à mão em pequenos lotes, por isso as cores e os formatos variam um pouco. Isso faz parte do charme.\n\nEsta é uma **loja de demonstração**. Ela mostra como é uma NoBorder Shop: um catálogo de produtos, um carrinho, pagamentos, avaliações e uma loja que fala o seu idioma. Crie a sua grátis em [nobordermarket.org](https://www.nobordermarket.org/).",
+    "th": "เราเป็นสตูดิโอเล็กๆ ที่ทำงานร่วมกับช่างฝีมือในภาคเหนือของไทย ทั้งช่างปั้นดินเผา ช่างทอผ้า และช่างไม้ ที่ส่งผลงานไปถึงผู้คนทั่วโลก\n\nทุกชิ้นทำด้วยมือทีละไม่กี่ชิ้น สีและรูปทรงจึงอาจต่างกันเล็กน้อย และนั่นคือเสน่ห์ของงานทำมือ\n\nนี่คือ**ร้านตัวอย่าง** ที่ให้คุณเห็นว่า NoBorder Shop หน้าตาเป็นอย่างไร ทั้งแคตตาล็อกสินค้า ตะกร้า การชำระเงิน รีวิว และร้านที่พูดภาษาของคุณ สร้างร้านของคุณเองได้ฟรีที่ [nobordermarket.org](https://www.nobordermarket.org/)",
+    "vi": "Chúng tôi là một xưởng nhỏ làm việc cùng những người thợ ở miền bắc Thái Lan: thợ gốm, thợ dệt và thợ mộc, những người bán sản phẩm của mình cho khách hàng khắp thế giới.\n\nMỗi món đồ đều được làm thủ công theo từng mẻ nhỏ, nên màu sắc và hình dáng có thể hơi khác nhau một chút. Đó cũng chính là nét duyên của chúng.\n\nĐây là một **cửa hàng demo**. Cửa hàng cho bạn thấy NoBorder Shop trông như thế nào: danh mục sản phẩm, giỏ hàng, thanh toán, đánh giá và một cửa hàng nói được ngôn ngữ của bạn. Hãy tạo cửa hàng của riêng bạn miễn phí tại [nobordermarket.org](https://www.nobordermarket.org/).",
+    "zh-Hans": "我们是一家小工作室，与泰国北部的手艺人合作：陶艺师、织布匠人和木工匠人，他们的作品销往世界各地。\n\n每件作品都是小批量手工制作，因此颜色和形状会略有不同。这也正是手工的魅力所在。\n\n这是一个**演示店铺**，展示了 NoBorder Shop 店铺的样子：商品目录、购物车、付款、评价，以及会说您的语言的店铺。前往 [nobordermarket.org](https://www.nobordermarket.org/) 免费开设您自己的店铺。",
+    "de": "Wir sind ein kleines Studio und arbeiten mit Handwerkern in Nordthailand zusammen: Töpfern, Webern und Holzhandwerkern, die an Menschen auf der ganzen Welt verkaufen.\n\nJedes Stück wird in kleinen Serien von Hand gefertigt, daher variieren Farben und Formen ein wenig. Genau das macht ihren Charme aus.\n\nDies ist ein **Demo-Shop**. Er zeigt, wie ein NoBorder Shop aussieht: ein Produktkatalog, ein Warenkorb, Zahlungen, Bewertungen und ein Shop, der Ihre Sprache spricht. Erstellen Sie Ihren eigenen kostenlos auf [nobordermarket.org](https://www.nobordermarket.org/)."
+  },
+  "logo": "",
+  "cover": "images/cover.webp",
+  "color": "#0f766e",
+  "language": "en",
+  "languages": [
+    "en",
+    "es",
+    "fr",
+    "de",
+    "pt",
+    "ja",
+    "ko",
+    "zh-Hans",
+    "th",
+    "vi",
+    "id",
+    "ar"
+  ],
+  "currency": "USD",
+  "country": "TH",
+  "url": "",
+  "address": {
+    "en": "Chiang Mai, Thailand",
+    "ar": "شيانغ ماي، تايلاند",
+    "es": "Chiang Mai, Tailandia",
+    "fr": "Chiang Mai, Thaïlande",
+    "id": "Chiang Mai, Thailand",
+    "ja": "タイ・チェンマイ",
+    "ko": "태국 치앙마이",
+    "pt": "Chiang Mai, Tailândia",
+    "th": "เชียงใหม่ ประเทศไทย",
+    "vi": "Chiang Mai, Thái Lan",
+    "zh-Hans": "泰国清迈",
+    "de": "Chiang Mai, Thailand"
+  },
+  "contacts": [
+    {
+      "type": "whatsapp",
+      "value": "+44 7700 900123"
+    },
+    {
+      "type": "email",
+      "value": "shop@example.com"
+    }
+  ],
+  "social": [],
+  "categories": [
+    {
+      "id": "ceramics",
+      "name": {
+        "en": "Ceramics",
+        "ar": "خزف",
+        "es": "Cerámica",
+        "fr": "Céramique",
+        "id": "Keramik",
+        "ja": "陶器",
+        "ko": "도자기",
+        "pt": "Cerâmica",
+        "th": "เซรามิก",
+        "vi": "Gốm sứ",
+        "zh-Hans": "陶瓷",
+        "de": "Keramik"
+      }
+    },
+    {
+      "id": "textiles",
+      "name": {
+        "en": "Textiles",
+        "ar": "منسوجات",
+        "es": "Textiles",
+        "fr": "Textiles",
+        "id": "Tekstil",
+        "ja": "布もの",
+        "ko": "패브릭",
+        "pt": "Tecidos",
+        "th": "ผ้าและสิ่งทอ",
+        "vi": "Vải dệt",
+        "zh-Hans": "布艺",
+        "de": "Textilien"
+      }
+    },
+    {
+      "id": "kitchen",
+      "name": {
+        "en": "Kitchen",
+        "ar": "المطبخ",
+        "es": "Cocina",
+        "fr": "Cuisine",
+        "id": "Dapur",
+        "ja": "キッチン",
+        "ko": "주방",
+        "pt": "Cozinha",
+        "th": "ของใช้ในครัว",
+        "vi": "Nhà bếp",
+        "zh-Hans": "厨房",
+        "de": "Küche"
+      }
+    },
+    {
+      "id": "gifts",
+      "name": {
+        "en": "Gifts",
+        "ar": "هدايا",
+        "es": "Regalos",
+        "fr": "Cadeaux",
+        "id": "Hadiah",
+        "ja": "ギフト",
+        "ko": "선물",
+        "pt": "Presentes",
+        "th": "ของขวัญ",
+        "vi": "Quà tặng",
+        "zh-Hans": "礼品",
+        "de": "Geschenke"
+      }
+    }
+  ],
+  "reviews": {
+    "google": {
+      "url": "",
+      "embed": "",
+      "write": ""
+    },
+    "facebook": "",
+    "featured": [
+      {
+        "name": "Anna",
+        "rating": 5,
+        "text": {
+          "en": "The mug arrived in Berlin in eight days, wrapped like a present. It is even nicer in person.",
+          "ar": "وصل الكوب إلى برلين خلال ثمانية أيام، مغلّفًا كأنه هدية. وهو أجمل في الواقع مما في الصور.",
+          "es": "La taza llegó a Berlín en ocho días, envuelta como un regalo. En persona es todavía más bonita.",
+          "fr": "Le mug est arrivé à Berlin en huit jours, emballé comme un cadeau. Il est encore plus beau en vrai.",
+          "id": "Mugnya sampai di Berlin dalam delapan hari, dibungkus seperti kado. Aslinya bahkan lebih cantik.",
+          "ja": "マグカップが8日でベルリンに届きました。プレゼントのように包まれていて、実物はさらに素敵です。",
+          "ko": "머그컵이 8일 만에 베를린에 도착했어요. 선물처럼 예쁘게 포장되어 있었고, 실물이 훨씬 더 예뻐요.",
+          "pt": "A caneca chegou a Berlim em oito dias, embrulhada como um presente. Pessoalmente é ainda mais bonita.",
+          "th": "แก้วมัคส่งถึงเบอร์ลินภายในแปดวัน ห่อมาสวยเหมือนของขวัญ ของจริงสวยกว่าในรูปอีก",
+          "vi": "Chiếc cốc đến Berlin sau tám ngày, được gói cẩn thận như một món quà. Nhìn tận mắt còn đẹp hơn trong ảnh.",
+          "zh-Hans": "马克杯八天就寄到了柏林，包装得像礼物一样。实物比照片还要好看。",
+          "de": "Die Tasse kam nach acht Tagen in Berlin an, verpackt wie ein Geschenk. In echt ist sie sogar noch schöner."
+        },
+        "source": "",
+        "url": "",
+        "date": "",
+        "sample": true
+      },
+      {
+        "name": "Kenji",
+        "rating": 5,
+        "text": {
+          "en": "I wrote to the shop in Japanese and got a friendly answer the same day. The tea bowl is beautiful.",
+          "ar": "راسلت المتجر باليابانية وتلقيت ردًا لطيفًا في اليوم نفسه. وعاء الشاي رائع الجمال.",
+          "es": "Le escribí a la tienda en japonés y me respondieron con mucha amabilidad el mismo día. El cuenco de té es precioso.",
+          "fr": "J’ai écrit à la boutique en japonais et j’ai reçu une réponse aimable le jour même. Le bol à thé est magnifique.",
+          "id": "Saya menulis ke toko ini dalam bahasa Jepang dan mendapat balasan yang ramah di hari yang sama. Mangkuk tehnya indah sekali.",
+          "ja": "日本語で問い合わせたら、その日のうちに親切な返事が届きました。抹茶碗もとてもきれいです。",
+          "ko": "일본어로 문의했는데 당일에 친절한 답장을 받았어요. 찻사발이 정말 아름다워요.",
+          "pt": "Escrevi para a loja em japonês e recebi uma resposta simpática no mesmo dia. A tigela de chá é linda.",
+          "th": "ทักร้านไปเป็นภาษาญี่ปุ่น ได้คำตอบที่เป็นกันเองภายในวันเดียวกัน ถ้วยชาสวยมาก",
+          "vi": "Tôi nhắn cho shop bằng tiếng Nhật và nhận được câu trả lời thân thiện ngay trong ngày. Chiếc bát trà rất đẹp.",
+          "zh-Hans": "我用日语给店家写信，当天就收到了热情的回复。茶碗非常漂亮。",
+          "de": "Ich habe dem Shop auf Japanisch geschrieben und noch am selben Tag eine freundliche Antwort bekommen. Die Teeschale ist wunderschön."
+        },
+        "source": "",
+        "url": "",
+        "date": "",
+        "sample": true
+      },
+      {
+        "name": "Maria",
+        "rating": 4,
+        "text": {
+          "en": "Lovely scarf with soft, even weaving. Shipping to Brazil took a while, but they kept me updated.",
+          "ar": "وشاح جميل بنسج ناعم ومتناسق. استغرق الشحن إلى البرازيل بعض الوقت، لكنهم أبقوني على اطلاع.",
+          "es": "Una bufanda preciosa, de tejido suave y uniforme. El envío a Brasil tardó un poco, pero me mantuvieron al tanto en todo momento.",
+          "fr": "Très belle écharpe, au tissage doux et régulier. La livraison au Brésil a pris un peu de temps, mais ils m’ont donné des nouvelles tout du long.",
+          "id": "Syalnya cantik, tenunannya lembut dan rapi. Pengiriman ke Brasil memang agak lama, tetapi mereka terus memberi kabar.",
+          "ja": "やわらかく、均一に織られた素敵なストールです。ブラジルまでの配送には少し時間がかかりましたが、こまめに状況を知らせてくれました。",
+          "ko": "부드럽고 고르게 짜인 예쁜 스카프예요. 브라질까지 배송은 시간이 좀 걸렸지만, 진행 상황을 계속 알려 주셨어요.",
+          "pt": "Echarpe linda, com uma trama macia e uniforme. O envio para o Brasil demorou um pouco, mas sempre me deram notícias.",
+          "th": "ผ้าพันคอสวยมาก เนื้อนุ่ม ทอเรียบสม่ำเสมอ ส่งไปบราซิลใช้เวลาสักหน่อย แต่ทางร้านคอยแจ้งความคืบหน้าตลอด",
+          "vi": "Khăn quàng rất đẹp, dệt mềm và đều. Giao hàng đến Brazil hơi lâu, nhưng shop luôn cập nhật tình hình cho tôi.",
+          "zh-Hans": "围巾很漂亮，织得柔软又均匀。寄到巴西花了一些时间，但店家一直告诉我物流进度。",
+          "de": "Schöner Schal, weich und gleichmäßig gewebt. Der Versand nach Brasilien hat etwas gedauert, aber ich wurde immer auf dem Laufenden gehalten."
+        },
+        "source": "",
+        "url": "",
+        "date": "",
+        "sample": true
+      }
+    ]
+  },
+  "payments": {
+    "stripe": {
+      "enabled": true
+    },
+    "paypal": {
+      "enabled": true
+    },
+    "bank": {
+      "enabled": true,
+      "details": {
+        "en": "Bank: Example Bank\nAccount name: NoBorder Demo Shop\nAccount number: 000-0-00000-0\n\nThis is a demo, so please do not send money.",
+        "ar": "البنك: Example Bank\nاسم الحساب: NoBorder Demo Shop\nرقم الحساب: 000-0-00000-0\n\nهذا متجر تجريبي، لذا يُرجى عدم إرسال أي أموال.",
+        "es": "Banco: Example Bank\nTitular de la cuenta: NoBorder Demo Shop\nNúmero de cuenta: 000-0-00000-0\n\nEsto es una demostración, así que, por favor, no envíes dinero.",
+        "fr": "Banque : Example Bank\nTitulaire du compte : NoBorder Demo Shop\nNuméro de compte : 000-0-00000-0\n\nCeci est une démo : merci de ne pas envoyer d’argent.",
+        "id": "Bank: Example Bank\nNama rekening: NoBorder Demo Shop\nNomor rekening: 000-0-00000-0\n\nIni hanya demo, jadi mohon jangan mengirim uang.",
+        "ja": "銀行名：Example Bank\n口座名義：NoBorder Demo Shop\n口座番号：000-0-00000-0\n\nこちらはデモのため、お振込みはしないでください。",
+        "ko": "은행: Example Bank\n예금주: NoBorder Demo Shop\n계좌번호: 000-0-00000-0\n\n데모용 정보이므로 송금하지 마세요.",
+        "pt": "Banco: Example Bank\nTitular da conta: NoBorder Demo Shop\nNúmero da conta: 000-0-00000-0\n\nIsto é uma demonstração, então não envie dinheiro.",
+        "th": "ธนาคาร: Example Bank\nชื่อบัญชี: NoBorder Demo Shop\nเลขที่บัญชี: 000-0-00000-0\n\nร้านนี้เป็นร้านตัวอย่าง กรุณาอย่าโอนเงิน",
+        "vi": "Ngân hàng: Example Bank\nTên tài khoản: NoBorder Demo Shop\nSố tài khoản: 000-0-00000-0\n\nĐây chỉ là bản demo, vui lòng không chuyển tiền.",
+        "zh-Hans": "银行：Example Bank\n户名：NoBorder Demo Shop\n账号：000-0-00000-0\n\n这是演示店铺，请不要汇款。",
+        "de": "Bank: Example Bank\nKontoinhaber: NoBorder Demo Shop\nKontonummer: 000-0-00000-0\n\nDies ist eine Demo, bitte überweisen Sie also kein Geld."
+      },
+      "qr": ""
+    },
+    "cod": {
+      "enabled": false,
+      "note": ""
+    },
+    "chat": {
+      "enabled": true
+    }
+  },
+  "shipping": {
+    "enabled": true,
+    "zones": [
+      {
+        "name": {
+          "en": "Thailand",
+          "ar": "تايلاند",
+          "es": "Tailandia",
+          "fr": "Thaïlande",
+          "id": "Thailand",
+          "ja": "タイ",
+          "ko": "태국",
+          "pt": "Tailândia",
+          "th": "ประเทศไทย",
+          "vi": "Thái Lan",
+          "zh-Hans": "泰国",
+          "de": "Thailand"
+        },
+        "countries": [
+          "TH"
+        ],
+        "price": 3,
+        "freeOver": 50,
+        "days": "1-3"
+      },
+      {
+        "name": {
+          "en": "Asia",
+          "ar": "آسيا",
+          "es": "Asia",
+          "fr": "Asie",
+          "id": "Asia",
+          "ja": "アジア",
+          "ko": "아시아",
+          "pt": "Ásia",
+          "th": "เอเชีย",
+          "vi": "Châu Á",
+          "zh-Hans": "亚洲",
+          "de": "Asien"
+        },
+        "countries": [
+          "JP",
+          "KR",
+          "CN",
+          "HK",
+          "TW",
+          "MO",
+          "SG",
+          "MY",
+          "ID",
+          "PH",
+          "VN",
+          "KH",
+          "LA",
+          "MM",
+          "BN",
+          "IN",
+          "BD",
+          "LK",
+          "NP",
+          "MN"
+        ],
+        "price": 12,
+        "freeOver": 120,
+        "days": "5-10"
+      },
+      {
+        "name": {
+          "en": "Rest of the world",
+          "ar": "بقية العالم",
+          "es": "Resto del mundo",
+          "fr": "Reste du monde",
+          "id": "Negara lainnya",
+          "ja": "その他の国・地域",
+          "ko": "그 외 국가",
+          "pt": "Resto do mundo",
+          "th": "ประเทศอื่นๆ ทั่วโลก",
+          "vi": "Các nước khác",
+          "zh-Hans": "世界其他地区",
+          "de": "Rest der Welt"
+        },
+        "countries": [
+          "*"
+        ],
+        "price": 20,
+        "freeOver": 150,
+        "days": "7-21"
+      }
+    ],
+    "pickup": {
+      "enabled": true,
+      "note": {
+        "en": "Pick up at our studio in Chiang Mai. We will message you when your order is ready.",
+        "ar": "الاستلام من الاستوديو الخاص بنا في شيانغ ماي. سنراسلك عندما يصبح طلبك جاهزًا.",
+        "es": "Recógelo en nuestro estudio de Chiang Mai. Te escribiremos cuando tu pedido esté listo.",
+        "fr": "Retrait à notre atelier de Chiang Mai. Nous vous enverrons un message dès que votre commande sera prête.",
+        "id": "Ambil di studio kami di Chiang Mai. Kami akan mengirim pesan saat pesanan Anda sudah siap.",
+        "ja": "チェンマイの工房でお受け取りいただけます。ご注文の準備ができましたら、メッセージでお知らせします。",
+        "ko": "치앙마이에 있는 저희 공방에서 수령하실 수 있습니다. 주문하신 상품이 준비되면 메시지로 알려 드립니다.",
+        "pt": "Retire no nosso estúdio em Chiang Mai. Avisamos por mensagem quando seu pedido estiver pronto.",
+        "th": "รับสินค้าได้ที่สตูดิโอของเราในเชียงใหม่ เราจะส่งข้อความแจ้งเมื่อสินค้าพร้อม",
+        "vi": "Nhận hàng tại xưởng của chúng tôi ở Chiang Mai. Chúng tôi sẽ nhắn tin cho bạn khi đơn hàng đã sẵn sàng.",
+        "zh-Hans": "请到我们位于清迈的工作室自提。订单备好后，我们会发消息通知您。",
+        "de": "Abholung in unserem Studio in Chiang Mai. Wir schreiben Ihnen, sobald Ihre Bestellung bereitliegt."
+      }
+    }
+  },
+  "policies": {
+    "shipping": {
+      "en": "We pack every order by hand and ship within 2 business days from Chiang Mai, Thailand. You will get a tracking number by message or email.",
+      "ar": "نغلّف كل طلب يدويًا ونشحنه خلال يومَي عمل من شيانغ ماي، تايلاند. سيصلك رقم التتبع برسالة أو بالبريد الإلكتروني.",
+      "es": "Embalamos cada pedido a mano y lo enviamos desde Chiang Mai, Tailandia, en un plazo de 2 días hábiles. Recibirás un número de seguimiento por mensaje o por correo electrónico.",
+      "fr": "Nous emballons chaque commande à la main et l’expédions depuis Chiang Mai, en Thaïlande, sous 2 jours ouvrés. Vous recevrez un numéro de suivi par message ou par e-mail.",
+      "id": "Kami mengemas setiap pesanan dengan tangan dan mengirimkannya dalam 2 hari kerja dari Chiang Mai, Thailand. Anda akan mendapat nomor resi lewat pesan atau email.",
+      "ja": "ご注文の品はすべて手作業で梱包し、タイ・チェンマイから2営業日以内に発送します。追跡番号はメッセージまたはメールでお知らせします。",
+      "ko": "모든 주문은 직접 손으로 포장해 태국 치앙마이에서 영업일 기준 2일 이내에 발송합니다. 운송장 번호는 메시지나 이메일로 보내 드립니다.",
+      "pt": "Embalamos cada pedido à mão e enviamos de Chiang Mai, na Tailândia, em até 2 dias úteis. Você vai receber o código de rastreamento por mensagem ou e-mail.",
+      "th": "เราแพ็กทุกออร์เดอร์ด้วยมือ และจัดส่งจากเชียงใหม่ ประเทศไทย ภายใน 2 วันทำการ คุณจะได้รับเลขพัสดุทางข้อความหรืออีเมล",
+      "vi": "Chúng tôi đóng gói thủ công từng đơn hàng và gửi đi trong vòng 2 ngày làm việc từ Chiang Mai, Thái Lan. Bạn sẽ nhận được mã vận đơn qua tin nhắn hoặc email.",
+      "zh-Hans": "每笔订单都由我们亲手打包，并在 2 个工作日内从泰国清迈发货。我们会通过消息或电子邮件告诉您物流单号。",
+      "de": "Wir verpacken jede Bestellung von Hand und versenden sie innerhalb von 2 Werktagen aus Chiang Mai, Thailand. Ihre Sendungsnummer erhalten Sie per Nachricht oder E-Mail."
+    },
+    "returns": "",
+    "privacy": "",
+    "terms": ""
+  },
+  "poweredBy": true,
+  "demo": true
+}

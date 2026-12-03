@@ -1,0 +1,36 @@
+{
+  "name": {
+    "en": "Speckled Tea Bowl",
+    "ar": "وعاء شاي منقّط",
+    "es": "Cuenco de té moteado",
+    "fr": "Bol à thé moucheté",
+    "id": "Mangkuk Teh Berbintik",
+    "ja": "鉄粉の抹茶碗",
+    "ko": "점무늬 찻사발",
+    "pt": "Tigela de chá salpicada",
+    "th": "ถ้วยชาเคลือบลายจุด",
+    "vi": "Bát trà men đốm",
+    "zh-Hans": "斑点茶碗",
+    "de": "Gesprenkelte Teeschale"
+  },
+  "price": 32,
+  "category": "ceramics",
+  "images": [
+    "images/products/tea-bowl-1.webp"
+  ],
+  "description": {
+    "en": "A wide stoneware bowl for matcha or any tea you like. The cream glaze shows natural iron speckles from the local clay.\n\n- About 12 cm across\n- Whisk not included",
+    "ar": "وعاء واسع من الخزف الحجري للماتشا أو لأي شاي تحبه. يُظهر الطلاء الكريمي نقاطًا حديدية طبيعية من الطين المحلي.\n\n- قطره نحو 12 cm\n- لا تشمل المخفقة",
+    "es": "Un cuenco ancho de gres para matcha o cualquier té que te guste. El esmalte crema deja ver motas naturales de hierro de la arcilla local.\n\n- Unos 12 cm de diámetro\n- Batidor no incluido",
+    "fr": "Un large bol en grès pour le matcha ou le thé de votre choix. L’émail crème laisse apparaître des mouchetures naturelles de fer, issues de l’argile locale.\n\n- Environ 12 cm de diamètre\n- Fouet non inclus",
+    "id": "Mangkuk stoneware lebar untuk matcha atau teh apa pun yang Anda suka. Glasir krem-nya memperlihatkan bintik besi alami dari tanah liat setempat.\n\n- Diameter sekitar 12 cm\n- Tidak termasuk pengocok matcha",
+    "ja": "抹茶はもちろん、お好きなお茶に使える口の広い陶器の碗です。クリーム色の釉薬に、地元の土に含まれる鉄分による自然な斑点が浮かびます。\n\n- 直径約12 cm\n- 茶筅は付属しません",
+    "ko": "말차는 물론 좋아하는 어떤 차에도 어울리는 넓은 도자기 사발입니다. 크림색 유약 위로 현지 흙에 든 철분이 만든 자연스러운 점무늬가 드러납니다.\n\n- 지름 약 12 cm\n- 차선(말차 거품기) 미포함",
+    "pt": "Uma tigela larga de grés para matcha ou qualquer chá de que você goste. O esmalte creme mostra pintinhas naturais de ferro vindas da argila local.\n\n- Cerca de 12 cm de diâmetro\n- Batedor não incluído",
+    "th": "ถ้วยสโตนแวร์ทรงกว้างสำหรับมัทฉะหรือชาที่คุณชอบ เคลือบสีครีมที่เผยให้เห็นจุดเหล็กตามธรรมชาติจากดินในท้องถิ่น\n\n- กว้างประมาณ 12 cm\n- ไม่รวมแปรงชงชา",
+    "vi": "Chiếc bát gốm sành rộng miệng để pha matcha hay bất kỳ loại trà nào bạn thích. Lớp men màu kem lộ ra những đốm sắt tự nhiên từ đất sét địa phương.\n\n- Đường kính khoảng 12 cm\n- Không kèm chổi đánh trà",
+    "zh-Hans": "宽口炻器茶碗，适合抹茶或任何您喜欢的茶。奶油色釉面上透出当地陶土中天然的铁斑。\n\n- 直径约 12 cm\n- 不含茶筅",
+    "de": "Eine weite Schale aus Steinzeug für Matcha oder jeden anderen Tee, den Sie mögen. Die cremefarbene Glasur zeigt natürliche Eisensprenkel aus dem Ton der Region.\n\n- Etwa 12 cm Durchmesser\n- Ohne Teebesen"
+  },
+  "order": 2
+}

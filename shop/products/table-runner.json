@@ -1,0 +1,37 @@
+{
+  "name": {
+    "en": "Indigo Table Runner",
+    "ar": "مفرش طاولة طولي نيلي",
+    "es": "Camino de mesa índigo",
+    "fr": "Chemin de table indigo",
+    "id": "Table Runner Indigo",
+    "ja": "藍染めのテーブルランナー",
+    "ko": "인디고 테이블 러너",
+    "pt": "Trilho de mesa índigo",
+    "th": "ผ้าคาดโต๊ะย้อมคราม",
+    "vi": "Khăn trải giữa bàn nhuộm chàm",
+    "zh-Hans": "靛蓝桌旗",
+    "de": "Indigo-Tischläufer"
+  },
+  "price": 40,
+  "category": "textiles",
+  "images": [
+    "images/products/table-runner-1.webp"
+  ],
+  "description": {
+    "en": "Hand-dyed with natural indigo using a folding and binding technique, so every pattern is one of a kind.\n\n- 200 × 35 cm\n- Cotton",
+    "ar": "مصبوغ يدويًا بالنيلة الطبيعية بتقنية الطيّ والربط، لذا كل نقشة فريدة لا تتكرر.\n\n- 200 × 35 cm\n- قطن",
+    "es": "Teñido a mano con índigo natural mediante una técnica de plegado y atado, así que cada diseño es único.\n\n- 200 × 35 cm\n- Algodón",
+    "fr": "Teint à la main à l’indigo naturel selon une technique de pliage et de ligature : chaque motif est unique.\n\n- 200 × 35 cm\n- Coton",
+    "id": "Diwarnai dengan tangan memakai indigo alami dengan teknik lipat dan ikat, sehingga setiap motifnya hanya ada satu.\n\n- 200 × 35 cm\n- Katun",
+    "ja": "天然の藍を使い、布を折りたたんで縛る絞りの技法で手染めしました。模様はすべて一点ものです。\n\n- 200 × 35 cm\n- 綿",
+    "ko": "천을 접고 묶는 기법으로 천연 인디고를 써서 손으로 염색해, 모든 무늬가 세상에 하나뿐입니다.\n\n- 200 × 35 cm\n- 면",
+    "pt": "Tingido à mão com índigo natural usando uma técnica de dobrar e amarrar, por isso cada estampa é única.\n\n- 200 × 35 cm\n- Algodão",
+    "th": "ย้อมครามธรรมชาติด้วยมือ ด้วยเทคนิคการพับและมัด ลวดลายจึงไม่ซ้ำกันสักผืน\n\n- 200 × 35 cm\n- ผ้าฝ้าย",
+    "vi": "Nhuộm tay bằng chàm tự nhiên theo kỹ thuật gấp và buộc, nên mỗi họa tiết đều là độc nhất.\n\n- 200 × 35 cm\n- Cotton",
+    "zh-Hans": "以天然靛蓝采用折叠、扎结的技法手工染制，每一块的图案都独一无二。\n\n- 200 × 35 cm\n- 棉",
+    "de": "Von Hand mit natürlichem Indigo gefärbt, in einer Falt- und Abbindetechnik, sodass jedes Muster ein Unikat ist.\n\n- 200 × 35 cm\n- Baumwolle"
+  },
+  "soldOut": true,
+  "order": 7
+}

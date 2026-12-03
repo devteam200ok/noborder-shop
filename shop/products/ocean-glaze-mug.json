@@ -1,0 +1,37 @@
+{
+  "name": {
+    "en": "Ocean Glaze Mug",
+    "ar": "كوب بطلاء أزرق المحيط",
+    "es": "Taza con esmalte azul océano",
+    "fr": "Mug émail bleu océan",
+    "id": "Mug Glasir Samudra",
+    "ja": "オーシャンブルーのマグカップ",
+    "ko": "바다빛 머그컵",
+    "pt": "Caneca com esmalte azul-oceano",
+    "th": "แก้วมัคเคลือบสีทะเล",
+    "vi": "Cốc men xanh đại dương",
+    "zh-Hans": "海洋釉马克杯",
+    "de": "Tasse mit Ozeanglasur"
+  },
+  "price": 18,
+  "category": "ceramics",
+  "images": [
+    "images/products/ocean-glaze-mug-1.webp",
+    "images/products/ocean-glaze-mug-2.webp"
+  ],
+  "description": {
+    "en": "A hand-thrown stoneware mug with a deep ocean-blue glaze that melts into cream at the rim. Holds about 350 ml.\n\n- Dishwasher and microwave safe\n- Each mug is slightly different",
+    "ar": "كوب من الخزف الحجري مشكّل يدويًا على الدولاب، بطلاء أزرق عميق بلون المحيط يذوب في لون كريمي عند الحافة. يتسع لنحو 350 ml.\n\n- آمن في غسالة الأطباق والميكروويف\n- كل كوب يختلف قليلًا عن الآخر",
+    "es": "Una taza de gres torneada a mano, con un esmalte azul océano intenso que se funde en color crema en el borde. Tiene capacidad para unos 350 ml.\n\n- Apta para lavavajillas y microondas\n- Cada taza es ligeramente distinta",
+    "fr": "Un mug en grès tourné à la main, à l’émail bleu océan profond qui se fond en crème sur le bord. Contenance d’environ 350 ml.\n\n- Passe au lave-vaisselle et au micro-ondes\n- Chaque mug est légèrement différent",
+    "id": "Mug stoneware yang dibentuk dengan tangan di atas meja putar, berlapis glasir biru samudra pekat yang meleleh menjadi krem di bagian bibir mug. Muat sekitar 350 ml.\n\n- Aman untuk mesin cuci piring dan microwave\n- Setiap mug sedikit berbeda",
+    "ja": "ろくろで一つずつ成形した陶器のマグカップです。深い海のような青い釉薬が、縁でクリーム色へと溶け込みます。容量は約350 mlです。\n\n- 食洗機・電子レンジ対応\n- 一つひとつ表情が少しずつ異なります",
+    "ko": "물레로 하나하나 빚은 도자기 머그컵입니다. 깊은 바다색 유약이 입구 쪽에서 크림색으로 자연스럽게 번집니다. 용량은 약 350 ml입니다.\n\n- 식기세척기, 전자레인지 사용 가능\n- 머그마다 조금씩 다릅니다",
+    "pt": "Uma caneca de grés torneada à mão, com um esmalte azul-oceano profundo que se funde em creme na borda. Comporta cerca de 350 ml.\n\n- Pode ir à lava-louças e ao micro-ondas\n- Cada caneca é um pouco diferente",
+    "th": "แก้วมัคสโตนแวร์ขึ้นรูปด้วยมือ เคลือบสีน้ำเงินทะเลลึกที่ค่อยๆ ไล่เป็นสีครีมที่ขอบปากแก้ว จุได้ประมาณ 350 ml\n\n- เข้าเครื่องล้างจานและไมโครเวฟได้\n- แต่ละใบจะแตกต่างกันเล็กน้อย",
+    "vi": "Cốc gốm sành vuốt tay trên bàn xoay, phủ men xanh đại dương đậm, chuyển dần sang màu kem ở miệng cốc. Dung tích khoảng 350 ml.\n\n- Dùng được trong máy rửa bát và lò vi sóng\n- Mỗi chiếc cốc hơi khác nhau một chút",
+    "zh-Hans": "手工拉坯的炻器马克杯，深邃的海洋蓝釉在杯口处渐渐融为奶油色。容量约 350 ml。\n\n- 可用洗碗机和微波炉\n- 每只杯子都略有不同",
+    "de": "Eine handgedrehte Tasse aus Steinzeug mit einer tiefen, ozeanblauen Glasur, die zum Rand hin in Creme übergeht. Fasst etwa 350 ml.\n\n- Spülmaschinen- und mikrowellengeeignet\n- Jede Tasse ist ein wenig anders"
+  },
+  "order": 1
+}
