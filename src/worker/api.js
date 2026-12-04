@@ -219,7 +219,8 @@ async function stripeSession(env, shop, o, origin, base) {
     };
   });
   if (o.priced.shipping > 0) {
-    line_items.push({ quantity: 1, price_data: { currency: cur, unit_amount: o.priced.shipping, product_data: { name: T(shop, 'cart.shipping') } } });
+    const label = (shop.locales[o.lang] && shop.locales[o.lang].shipping) || T(shop, 'cart.shipping');
+    line_items.push({ quantity: 1, price_data: { currency: cur, unit_amount: o.priced.shipping, product_data: { name: label } } });
   }
   const items = o.priced.lines.map((l) => `${l.id}:${l.opt.join('-')}:${l.qty}`).join(',');
   const a = o.address;

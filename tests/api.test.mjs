@@ -13,7 +13,7 @@ const SHOP = {
     mug: { name: { en: 'Mug', ko: '머그' }, price: 18, soldOut: false, ship: true, image: '/images/mug.webp', options: [] },
     scarf: { name: { en: 'Scarf' }, price: 28, soldOut: false, ship: true, image: '', options: [{ name: { en: 'Colour', ko: '색상' }, values: [{ name: { en: 'Indigo', ko: '인디고' }, price: 0 }, { name: { en: 'Rust' }, price: 2 }] }] },
   },
-  locales: { en: { name: 'English', stripe: 'en', paypal: 'en-US', ai: 'en' }, ko: { name: 'Korean', stripe: 'ko', paypal: 'ko-KR', ai: 'ko' } },
+  locales: { en: { name: 'English', stripe: 'en', paypal: 'en-US', ai: 'en' }, ko: { name: 'Korean', stripe: 'ko', paypal: 'ko-KR', ai: 'ko', shipping: '배송비' } },
   t: { 'notify.newOrder': 'New order {ref}', 'notify.bank': 'Bank transfer: not paid yet.', 'notify.paidStripe': 'Paid by card (Stripe).', 'notify.paidPaypal': 'Paid with PayPal.', 'notify.test': 'Test', 'cart.shipping': 'Shipping', 'cart.total': 'Total', 'cart.free': 'Free', 'checkout.name': 'Name', 'checkout.phone': 'Phone', 'checkout.email': 'Email', 'checkout.address': 'Address', 'checkout.note': 'Note', 'checkout.pickup': 'Pickup' },
 };
 
@@ -120,6 +120,7 @@ test('Stripe checkout session carries server prices, shipping and metadata', asy
   assert.equal(p.get('line_items[1][price_data][unit_amount]'), '3000');
   assert.equal(p.get('line_items[1][price_data][product_data][name]'), 'Scarf (색상: Rust)');
   assert.equal(p.get('line_items[2][price_data][unit_amount]'), '500');
+  assert.equal(p.get('line_items[2][price_data][product_data][name]'), '배송비');
   assert.equal(p.get('success_url'), 'https://shop.test/ko/order/?m=stripe&session_id={CHECKOUT_SESSION_ID}');
   assert.equal(p.get('cancel_url'), 'https://shop.test/ko/cart/?canceled=1');
   assert.equal(p.get('locale'), 'ko');

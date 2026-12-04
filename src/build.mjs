@@ -230,7 +230,7 @@ write('data/shop.json', JSON.stringify({
   shipping: s.shipping,
   contacts: s.contacts,
   products: prodData(''),
-  locales: Object.fromEntries(Object.values(packs).map((p) => [p.code, { name: p.name, stripe: p.stripe, paypal: p.paypal, ai: p.ai }])),
+  locales: Object.fromEntries(Object.values(packs).map((p) => [p.code, { name: p.name, stripe: p.stripe, paypal: p.paypal, ai: p.ai, shipping: translator(packs, p.code)('cart.shipping') }])),
   t: pickKeys(sellerT, ['notify.', 'checkout.pay.', 'cart.', 'checkout.name', 'checkout.phone', 'checkout.email', 'checkout.note', 'checkout.address', 'checkout.pickup', 'order.ref']),
 }));
 
