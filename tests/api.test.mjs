@@ -235,3 +235,14 @@ test('translation falls back to m2m100 when the chat model fails', async () => {
   const r = await call('/api/translate', { text: 'Soft cotton.\n- Hand wash', from: 'en', to: 'ko' }, ENV({ AI }), { authorization: 'Bearer ok2' });
   assert.equal(r.body.text, '<ko>Soft cotton.\n- <ko>Hand wash');
 });
+
+test('PayPal capture: a declined card sends the buyer back to PayPal', async () => {
+  fake('https://api-m.sandbox.paypal.com/v1/oauth2/token', { access_token: 'tok', expires_in: 3600 });
+  fake('https://api-m.sandbox.paypal.com/v2/checkout/orders/7ABC1234567890123/capture', { status: 422, body: { name: 'UNPROCESSABLE_ENTITY', details: [{ issue: 'INSTRUMENT_DECLINED' }] } });
+  fake('https://api-m.sandbox.paypal.com/v2/checkout/orders/7ABC1234567890123', { id: '7ABC1234567890123', status: 'APPROVED', links: [{ rel: 'payer-action', href: 'https://www.sandbox.paypal.com/checkoutnow?token=7ABC1234567890123' }] });
+  const r = await call('/api/paypal/capture', { orderId: '7ABC1234567890123' }, ENV({ PAYPAL_CLIENT_ID: 'id', PAYPAL_CLIENT_SECRET: 'sec', PAYPAL_ENV: 'sandbox' }));
+  assert.equal(r.body.paid, false);
+  assert.equal(r.body.retry, 'https://www.sandbox.paypal.com/checkoutnow?token=7ABC1234567890123');
+  assert.equal(calls.filter((c) => c.url.includes('api.telegram.org')).length, 0);
+});
+

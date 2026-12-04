@@ -323,6 +323,12 @@ async function orderPage(app) {
   } else if (m === 'paypal' && q.get('token')) {
     const r = await getJSON('/api/paypal/capture', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ orderId: q.get('token') }) }).catch(() => ({ ok: false, body: {} }));
     result = r.ok ? r.body : null;
+    // The card was declined: back to the cart (it is still full) to try again
+    // or choose another way to pay.
+    if (result && result.error === 'INSTRUMENT_DECLINED') {
+      location.href = `${D.prefix}/cart/?canceled=1`;
+      return;
+    }
   }
 
   if (m === 'stripe' || m === 'paypal') {

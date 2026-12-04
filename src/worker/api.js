@@ -455,7 +455,12 @@ async function paypalCapture(request, env, ctx, b) {
     fresh = true;
   } catch (e) {
     if (e.detail === 'ORDER_ALREADY_CAPTURED') o = await paypal(env, `/v2/checkout/orders/${id}`, null, { method: 'GET' });
-    else if (e.status === 422) return json({ paid: false, pending: false, error: e.detail });
+    else if (e.detail === 'INSTRUMENT_DECLINED') {
+      // PayPal's advice: send the buyer back to choose another card or account.
+      const again = await paypal(env, `/v2/checkout/orders/${id}`, null, { method: 'GET' }).catch(() => null);
+      const link = again && (again.links || []).find((l) => l.rel === 'payer-action' || l.rel === 'approve');
+      return json({ paid: false, pending: false, error: e.detail, retry: link ? link.href : `https://www.${PAYPAL_SEEN === 'sandbox' ? 'sandbox.' : ''}paypal.com/checkoutnow?token=${id}` });
+    } else if (e.status === 422) return json({ paid: false, pending: false, error: e.detail });
     else throw e;
   }
   const pu = (o.purchase_units || [])[0] || {};
