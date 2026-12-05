@@ -5,7 +5,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pick } from './i18n.js';
-import { UNITS, CUSTOM, PERIODS, INCOTERMS, SHIP_METHODS, QUOTE_STATUS, MAX_RFQ_QTY, exponent, quoteTotals, isDay } from '../shared/order.js';
+import { UNITS, CUSTOM, PERIODS, INCOTERMS, SHIP_METHODS, QUOTE_STATUS, MAX_RFQ_QTY, decimals, quoteTotals, isDay, typedAmount, amountOk, optionalAmountOk, priceOk, quoteQtyOk, tierMinOk } from '../shared/order.js';
 
 export const CONTACT_TYPES = ['whatsapp', 'telegram', 'line', 'messenger', 'instagram', 'email', 'phone', 'sms', 'kakao', 'viber', 'zalo', 'wechat', 'signal'];
 export const SOCIAL_TYPES = ['facebook', 'instagram', 'tiktok', 'youtube', 'x', 'line', 'website'];
@@ -36,7 +36,7 @@ const text = (v) => (typeof v === 'string' || (v && typeof v === 'object' && !Ar
 const num = (v, d = 0) => (Number.isFinite(Number(v)) && v !== '' && v !== null ? Number(v) : d);
 const str = (v, max) => String(v ?? '').trim().slice(0, max);
 // A number the owner typed, or NaN when it is missing or not a number.
-const amount = (v) => (v === '' || v === null || v === undefined || typeof v === 'boolean' ? NaN : Number(v));
+const amount = typedAmount;
 const day = (v) => (isDay(v) ? v : '');
 
 // [3, "week"] for production time and capacity.
@@ -62,10 +62,11 @@ function wholesaleBlock(r, label, currency, errors, warnings) {
   arr(r.tiers).forEach((t, i) => {
     const min = Number(obj(t).min);
     const price = amount(obj(t).price);
-    if (!(Number.isInteger(min) && min >= 2 && min <= MAX_RFQ_QTY)) { errors.push(`${label}: wholesale tiers[${i}].min must be a whole number of 2 or more (the quantity the price starts at).`); return; }
-    if (!(Number.isFinite(price) && price >= 0)) { errors.push(`${label}: wholesale tiers[${i}].price must be a number like 12.5.`); return; }
+    if (!tierMinOk(obj(t).min)) { errors.push(`${label}: wholesale tiers[${i}].min must be a whole number from 2 to ${MAX_RFQ_QTY} (the quantity the price starts at).`); return; }
+    if (!amountOk(obj(t).price)) { errors.push(`${label}: wholesale tiers[${i}].price must be a number like 12.5.`); return; }
     if (tiers.some((x) => x.min === min)) { errors.push(`${label}: two wholesale prices start at ${min}.`); return; }
-    if (Math.abs(price * 10 ** exponent(currency) - Math.round(price * 10 ** exponent(currency))) > 1e-6) warnings.push(`${label}: the volume price ${price} has more decimals than ${currency} uses; the cart rounds it.`);
+    const dec = 10 ** decimals(currency);
+    if (Math.abs(price * dec - Math.round(price * dec)) > 1e-6) warnings.push(`${label}: the volume price ${price} has more decimals than ${currency} uses; the cart rounds it.`);
     tiers.push({ min, price });
   });
   tiers.sort((a, b) => a.min - b.min);
@@ -93,9 +94,10 @@ function wholesaleBlock(r, label, currency, errors, warnings) {
   };
 }
 
-// A quote file, shop/quotes/<id>.json. The file name is the secret part of
-// the quote link. Quote files may be in a public repository, so only the
-// buyer's name, company and country are used.
+// A quote file, shop/quotes/<id>.json. The file name is the random part of
+// the quote link. In a public repository anyone can list the quote files, so
+// only the buyer's name, company and country are used (and the docs advise a
+// private repository for shops that send quotes).
 function quoteFile(r, id, label, s, products, packs, dir, errors, warnings) {
   const bad = (msg) => { errors.push(`${label}: ${msg}`); return null; };
   const known = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('currency') : [s.currency];
@@ -114,9 +116,9 @@ function quoteFile(r, id, label, s, products, packs, dir, errors, warnings) {
       const name = pick(own, s.language, s.language) ? own : p ? p.name : '';
       if (!pick(name, s.language, s.language)) return bad(`${kind}[${i}] needs a "name" or a "product" that exists.`);
       const qty = Number(o.qty);
-      if (!(Number.isInteger(qty) && qty >= 1 && qty <= MAX_RFQ_QTY)) return bad(`${kind}[${i}].qty must be a whole number from 1 to ${MAX_RFQ_QTY}.`);
+      if (!quoteQtyOk(o.qty)) return bad(`${kind}[${i}].qty must be a whole number from 1 to ${MAX_RFQ_QTY}.`);
       const price = amount(o.price);
-      if (!(Number.isFinite(price) && price >= 0)) return bad(`${kind}[${i}].price must be a number like 12.5.`);
+      if (!amountOk(o.price)) return bad(`${kind}[${i}].price must be a number like 12.5.`);
       const line = { product: p ? p.id : '', name, qty, price };
       if (kind === 'items') Object.assign(line, { options: text(o.options), unit: UNITS.includes(o.unit) ? o.unit : (p && p.wholesale && p.wholesale.unit) || 'piece', hs: str(o.hs, 20).replace(/[^\d.\s]/g, '') });
       out.push(line);
@@ -127,10 +129,10 @@ function quoteFile(r, id, label, s, products, packs, dir, errors, warnings) {
   const samples = lines(r.samples, 'samples');
   if (!items || !samples) return null;
   const sh = obj(r.shipping);
+  if (!optionalAmountOk(sh.price)) return bad('shipping.price must be a number like 85.');
   const shipPrice = sh.price == null || sh.price === '' ? 0 : amount(sh.price);
-  if (!(Number.isFinite(shipPrice) && shipPrice >= 0)) return bad('shipping.price must be a number like 85.');
+  if (!optionalAmountOk(r.discount)) return bad('"discount" must be an amount like 10 (or 0).');
   const discount = r.discount == null || r.discount === '' ? 0 : amount(r.discount);
-  if (!(Number.isFinite(discount) && discount >= 0)) return bad('"discount" must be an amount like 10 (or 0).');
   const deposit = r.deposit == null || r.deposit === '' ? 0 : amount(r.deposit);
   if (!(Number.isFinite(deposit) && deposit >= 0 && deposit <= 100)) return bad('"deposit" must be a percentage from 0 to 100.');
   // The amount of a deposit that was received (set by the admin when you record it).
@@ -324,7 +326,7 @@ export function loadShop(root, packs) {
       if (r.hidden === true) continue;
       if (!pick(r.name, s.language, s.language)) { errors.push(`${label}: "name" is empty.`); continue; }
       const price = Number(r.price);
-      if (!Number.isFinite(price) || price < 0) { errors.push(`${label}: "price" must be a number like 12.5.`); continue; }
+      if (!priceOk(r.price)) { errors.push(`${label}: "price" must be a number like 12.5.`); continue; }
       const images = arr(r.images).filter((x) => typeof x === 'string');
       for (const img of images) if (!existsSync(join(dir, img))) warnings.push(`${label}: image "${img}" was not found in /shop.`);
       const category = typeof r.category === 'string' ? r.category : '';
@@ -359,7 +361,7 @@ export function loadShop(root, packs) {
     for (const f of readdirSync(qdir).filter((x) => x.endsWith('.json')).sort()) {
       const id = f.slice(0, -5);
       const label = `shop/quotes/${f}`;
-      if (!QUOTE_ID.test(id)) { errors.push(`${label}: the file name must be 12 letters (a-z) and numbers. It is the secret part of the quote link; the admin makes it.`); continue; }
+      if (!QUOTE_ID.test(id)) { errors.push(`${label}: the file name must be 12 letters (a-z) and numbers. It is the random part of the quote link; the admin makes it.`); continue; }
       const r = readJson(join(qdir, f), label, errors);
       if (!r) continue;
       const q = quoteFile(r, id, label, s, products, packs, dir, errors, warnings);

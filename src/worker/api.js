@@ -6,7 +6,8 @@
 //
 // Secrets (Cloudflare → your Worker → Settings → Variables and Secrets):
 //   STRIPE_SECRET_KEY      sk_live_… / rk_live_… (or _test_ keys while testing)
-//   STRIPE_WEBHOOK_SECRET  optional, whsec_… for /api/stripe/webhook
+//   STRIPE_WEBHOOK_SECRET  optional, whsec_… for /api/stripe/webhook (with it,
+//                          card payment notices come from the webhook only)
 //   PAYPAL_CLIENT_ID       PayPal REST app client ID
 //   PAYPAL_CLIENT_SECRET   PayPal REST app secret
 //   PAYPAL_ENV             optional: "live" or "sandbox" (found automatically)
@@ -117,10 +118,13 @@ async function config(request, env, url) {
   const stripeKey = /^(sk|rk)_(live|test)_[A-Za-z0-9]+$/.test(sk);
   const stripeReady = !!shop.payments.stripe && stripeKey;
   const ppKeys = !!(clean(env.PAYPAL_CLIENT_ID) && clean(env.PAYPAL_CLIENT_SECRET));
-  const ppReady = !!shop.payments.paypal && ppKeys && paypalSupports(shop.currency);
+  // on: PayPal is set up; ready: and it takes the shop currency (the cart).
+  // A quote page checks its own currency against "on".
+  const ppOn = !!shop.payments.paypal && ppKeys;
+  const ppReady = ppOn && paypalSupports(shop.currency);
   const out = {
     stripe: { ready: stripeReady, test: stripeReady && sk.includes('_test_'), key: stripeKey },
-    paypal: { ready: ppReady, sandbox: ppReady && (env.PAYPAL_ENV === 'sandbox' || PAYPAL_SEEN === 'sandbox'), keys: ppKeys, currency: paypalSupports(shop.currency) },
+    paypal: { ready: ppReady, on: ppOn, sandbox: ppOn && (env.PAYPAL_ENV === 'sandbox' || PAYPAL_SEEN === 'sandbox'), keys: ppKeys, currency: paypalSupports(shop.currency) },
     notify: { telegram: !!(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID), webhook: /^https:\/\//.test(String(env.NOTIFY_WEBHOOK_URL || '').trim()) },
     // Quote requests are sent to the seller's notification channel.
     rfq: !!shop.wholesale && hasChannel(env),
@@ -280,11 +284,14 @@ async function stripeConfirm(request, env, ctx, b) {
   if (!s.metadata || !s.metadata.nb_ref) throw new ApiError('session', 404);
   const paid = s.status === 'complete' && (s.payment_status === 'paid' || s.payment_status === 'no_payment_required');
   const pending = s.status === 'complete' && s.payment_status === 'unpaid';
-  if (paid) ctx.waitUntil(stripeNoticeOnce(request, env, shop, s));
+  // With a webhook secret, Stripe tells the shop itself and only the webhook
+  // sends the notice, so the buyer's return and the webhook cannot both send it.
+  if (paid && !clean(env.STRIPE_WEBHOOK_SECRET)) ctx.waitUntil(stripeNoticeOnce(request, env, shop, s));
   return json({ paid, pending, ref: s.metadata.nb_ref, total: s.amount_total, currency: String(s.currency || '').toUpperCase(), quote: s.metadata.nb_quote || undefined, part: s.metadata.nb_part || undefined });
 }
 
 // Sends the "paid" notice once: the PaymentIntent remembers that it was sent.
+// Called by the webhook, or by the buyer's return when there is no webhook.
 async function stripeNoticeOnce(request, env, shop, s) {
   const pi = s.payment_intent && typeof s.payment_intent === 'object' ? s.payment_intent : null;
   if (pi && pi.metadata && pi.metadata.nb_notified) return;
@@ -543,17 +550,24 @@ async function rfq(request, env, b) {
   const rows = Array.isArray(b.items) ? b.items : [];
   if (!rows.length || rows.length > MAX_RFQ_ROWS) throw new ApiError('items');
   const items = [];
+  const perProduct = new Map();
   for (const it of rows) {
     const id = String((it && it.id) || '');
     const p = Object.prototype.hasOwnProperty.call(shop.products, id) ? shop.products[id] : null;
     if (!p) throw new ApiError('items', 409);
     const qty = Number(it.qty);
     if (!(Number.isInteger(qty) && qty >= 1 && qty <= MAX_RFQ_QTY)) throw new ApiError('items');
-    if (p.wholesale && qty < (p.moq || 1)) { const e = new ApiError('moq'); e.detail = id; throw e; }
     const sel = Array.isArray(it.opt) ? it.opt : [];
     // -1: the buyer has not decided yet (for example the colour).
     const opt = (p.options || []).map((o, i) => { const v = Number(sel[i]); return Number.isInteger(v) && v >= 0 && v < o.values.length ? v : -1; });
     items.push({ id, qty, opt });
+    perProduct.set(id, (perProduct.get(id) || 0) + qty);
+  }
+  // The minimum order counts a product across its rows (6 green + 4 blue
+  // hammocks reach 10), like volume prices in the cart.
+  for (const [id, qty] of perProduct) {
+    const p = shop.products[id];
+    if (p.wholesale && qty < (p.moq || 1)) { const e = new ApiError('moq'); e.detail = id; throw e; }
   }
   const bb = b.buyer || {};
   const buyer = { name: str(bb.name, 100), company: str(bb.company, 100), email: str(bb.email, 120), phone: str(bb.phone, 60) };
@@ -632,15 +646,35 @@ async function quotePay(request, env, b) {
   const page = new URL(request.url).origin + ((own(q.paths, lang) && q.paths[lang]) || `/q/${q.id}/`);
   const label = (own(q.labels, lang) && q.labels[lang] && q.labels[lang][part]) || `${q.ref} (${part})`;
   const o = { part, amount, lang, page, label };
+  if (method === 'stripe' && !/^(sk|rk)_(live|test)_/.test(clean(env.STRIPE_SECRET_KEY))) throw new ApiError('method');
+  if (method === 'paypal' && !paypalSupports(q.currency)) throw new ApiError('currency');
+  // Someone may have paid this part already, from the other language's page
+  // or another device. The seller still records every payment in the admin.
+  if (await cardPaid(env, q, part)) throw new ApiError('already_paid', 409);
   return json({ redirect: method === 'stripe' ? await stripeQuoteSession(env, shop, q, o) : await paypalQuoteOrder(env, shop, q, o) });
 }
 
+// Parts that cannot both be paid: the full amount includes the deposit and the balance.
+const OVERLAP = { deposit: ['deposit', 'full'], balance: ['balance', 'full'], full: ['deposit', 'balance', 'full'] };
+
+// True when a card payment for this quote part (or one that includes it) has
+// gone through, found with Stripe's Search API. Search can lag behind by about
+// a minute and is not offered everywhere; if it does not answer, the payment
+// goes ahead. A refunded payment still counts until the seller records it.
+async function cardPaid(env, q, part) {
+  if (!/^(sk|rk)_(live|test)_/.test(clean(env.STRIPE_SECRET_KEY))) return false;
+  const query = `status:'succeeded' AND metadata['nb_quote']:'${q.id}'`;
+  try {
+    const r = await stripe(env, `payment_intents/search?query=${encodeURIComponent(query)}&limit=100`, null, { method: 'GET' });
+    return (r.data || []).some((pi) => pi && pi.metadata && pi.metadata.nb_quote === q.id && OVERLAP[part].includes(pi.metadata.nb_part));
+  } catch {
+    return false;
+  }
+}
+
 async function stripeQuoteSession(env, shop, q, o) {
-  if (!/^(sk|rk)_(live|test)_/.test(clean(env.STRIPE_SECRET_KEY))) throw new ApiError('method');
   const meta = { nb_quote: q.id, nb_part: o.part, nb_ref: q.ref };
-  // Same quote, part, amount and language within 24 hours: Stripe returns the
-  // same session (idempotency key), so a second click cannot start a second payment.
-  const session = await stripe(env, 'checkout/sessions', {
+  const params = {
     mode: 'payment',
     client_reference_id: `${q.ref}-${o.part}`.slice(0, 200),
     success_url: `${o.page}?paid=${o.part}&session_id={CHECKOUT_SESSION_ID}`,
@@ -649,7 +683,13 @@ async function stripeQuoteSession(env, shop, q, o) {
     line_items: [{ quantity: 1, price_data: { currency: q.currency.toLowerCase(), unit_amount: o.amount, product_data: { name: o.label } } }],
     metadata: { ...meta, nb_lang: o.lang },
     payment_intent_data: { description: `${shop.name} ${q.ref}`.slice(0, 300), metadata: meta },
-  }, { idem: `nbq-${q.id}-${o.part}-${o.amount}-${o.lang}` });
+  };
+  // The idempotency key is a hash of all parameters. A second click with the
+  // same request within 24 hours gets the same checkout page back; a request
+  // that differs in anything (the other language's page, another domain of the
+  // shop) gets a page of its own instead of an error from Stripe.
+  const hash = (await sha256(formBody(params).toString())).slice(0, 40);
+  const session = await stripe(env, 'checkout/sessions', params, { idem: `nbq-${q.id}-${o.part}-${hash}` });
   return session.url;
 }
 
@@ -681,14 +721,25 @@ async function paypalQuoteOrder(env, shop, q, o) {
     },
   });
   const locale = (shop.locales[o.lang] && shop.locales[o.lang].paypal) || undefined;
-  let res;
-  try {
-    res = await paypal(env, '/v2/checkout/orders', body(locale), { idem: `nbq-${q.id}-${o.part}-${orderRef()}` });
-  } catch (e) {
-    if (e.status !== 422 || !locale) throw e;
-    res = await paypal(env, '/v2/checkout/orders', body(undefined), { idem: `nbq-${q.id}-${o.part}-${orderRef()}` });
-  }
-  const link = (res.links || []).find((l) => l.rel === 'payer-action' || l.rel === 'approve');
+  const create = async (idem) => {
+    try {
+      return await paypal(env, '/v2/checkout/orders', body(locale), { idem });
+    } catch (e) {
+      if (e.status !== 422 || !locale) throw e;
+      return paypal(env, '/v2/checkout/orders', body(undefined), { idem: `${idem}-2` });
+    }
+  };
+  const approve = (res) => (res.links || []).find((l) => l.rel === 'payer-action' || l.rel === 'approve');
+  // One request id per quote, part and amount: for 6 hours PayPal answers a
+  // second click (from either language's page) with the same order and its
+  // current status, so the part is not paid twice that way.
+  const idem = `nbq-${q.id}-${o.part}-${o.amount}`;
+  let res = await create(idem);
+  if (res.status === 'COMPLETED') throw new ApiError('already_paid', 409);
+  let link = approve(res);
+  // That order cannot be approved any more (expired or approved without a
+  // return to the shop): start a new one.
+  if (!link) { res = await create(`${idem}-${orderRef()}`); link = approve(res); }
   if (!link) throw new ApiError('paypal', 502);
   return link.href;
 }
@@ -702,8 +753,19 @@ async function quoteNotify(request, env, b) {
   if (!shop.payments.bank) throw new ApiError('method');
   if (!quoteDue(q, utcToday()).includes(part)) throw new ApiError('not_due', 409);
   if (!hasChannel(env)) return json({ error: 'no_channel' }, 503);
+  // One notice per quote part every 10 minutes, so the button cannot flood
+  // the seller. Cloudflare's cache is kept per data center and works on a
+  // custom domain; without it the notice is simply sent.
+  const cache = typeof caches !== 'undefined' && caches && caches.default ? caches.default : null;
+  const key = new Request(new URL(`/api/quote/notify/sent/${q.id}/${part}`, request.url).href);
+  if (cache) {
+    try { if (await cache.match(key)) return json({ sent: true, repeat: true }); } catch { /* no cache here */ }
+  }
   const amount = partAmount(quoteTotals(q, q.currency), part);
   const r = await notify(env, shop, quoteNotice(shop, q, part, amount, q.currency, 'bank', noticeOrigin(request, shop)));
+  if (r.sent > 0 && cache) {
+    try { await cache.put(key, new Response('1', { headers: { 'cache-control': 'max-age=600' } })); } catch { /* no cache here */ }
+  }
   return json({ sent: r.sent > 0 });
 }
 
@@ -743,13 +805,26 @@ export async function notify(env, shop, text) {
   const hook = String(env.NOTIFY_WEBHOOK_URL || '').trim();
   if (/^https:\/\//.test(hook)) {
     const u = new URL(hook);
+    let target = hook;
     let body;
     let type = 'application/json';
-    if (/(^|\.)discord(app)?\.com$/.test(u.hostname)) body = JSON.stringify({ content: `**${shop.name}**\n${text}`.slice(0, 1990) });
-    else if (u.hostname === 'hooks.slack.com') body = JSON.stringify({ text: `*${shop.name}*\n${text}` });
-    else if (u.hostname === 'ntfy.sh') { body = text; type = 'text/plain; charset=utf-8'; }
-    else body = JSON.stringify({ shop: shop.name, text, content: text });
-    jobs.push(fetch(hook, { method: 'POST', headers: { 'content-type': type, ...(type.startsWith('text/') ? { title: shop.name } : {}) }, body }));
+    // Notices carry what buyers typed (names, notes). Discord: no pings
+    // (@everyone, roles, users) and no masked links like [text](url).
+    // Slack: <…> would be a link or a mention such as <!channel>.
+    if (/(^|\.)discord(app)?\.com$/.test(u.hostname)) {
+      const plain = (x) => String(x).replace(/[[\]]/g, '\\$&');
+      body = JSON.stringify({ content: `**${plain(shop.name)}**\n${plain(text)}`.slice(0, 1990), allowed_mentions: { parse: [] } });
+    } else if (u.hostname === 'hooks.slack.com') {
+      const plain = (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      body = JSON.stringify({ text: `*${plain(shop.name)}*\n${plain(text)}` });
+    } else if (u.hostname === 'ntfy.sh') {
+      body = text;
+      type = 'text/plain; charset=utf-8';
+      // The title goes in the address: HTTP headers cannot carry non-Latin text.
+      u.searchParams.set('title', shop.name);
+      target = u.href;
+    } else body = JSON.stringify({ shop: shop.name, text, content: text });
+    jobs.push(fetch(target, { method: 'POST', headers: { 'content-type': type }, body }));
   }
   const results = await Promise.allSettled(jobs);
   let ok = 0;

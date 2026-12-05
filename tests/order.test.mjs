@@ -1,7 +1,7 @@
 // Prices, shipping and money formatting (src/shared/order.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { priceOrder, toMinor, fromMinor, paypalValue, formatMoney, findZone, maxQty, MAX_QTY, MAX_QTY_WHOLESALE, tierFor, lineMinor, quoteTotals, quoteDue, unitText, unitName, quoteId, toBase64Url, fromBase64Url, isDay } from '../src/shared/order.js';
+import { priceOrder, toMinor, fromMinor, paypalValue, formatMoney, unitPrice, decimals, roundMinor, findZone, maxQty, MAX_QTY, MAX_QTY_WHOLESALE, tierFor, lineMinor, quoteTotals, quoteDue, partAmount, unitText, unitName, quoteId, toBase64Url, fromBase64Url, isDay, amountOk, optionalAmountOk, priceOk, quoteQtyOk, tierMinOk } from '../src/shared/order.js';
 
 const shop = {
   currency: 'USD',
@@ -35,6 +35,24 @@ test('money in minor units follows currency exponents', () => {
   assert.ok(Number.isNaN(toMinor(-1, 'USD')));
   assert.match(formatMoney(1800, 'USD', 'en'), /\$18\.00/);
   assert.match(formatMoney(25000, 'KRW', 'ko'), /25,000/);
+});
+
+test('HUF, ISK and TWD are counted in hundredths but always whole units', () => {
+  assert.deepEqual(['USD', 'JPY', 'KWD', 'HUF', 'ISK', 'TWD'].map(decimals), [2, 0, 3, 0, 0, 0]);
+  assert.equal(toMinor(1234.5, 'HUF'), 123500); // 1234.50 Ft → 1235 Ft
+  assert.equal(toMinor(10.4, 'ISK'), 1000); // Stripe cannot charge fractions of ISK
+  assert.equal(toMinor(99.5, 'TWD'), 10000);
+  assert.equal(roundMinor(1050, 'TWD'), 1100);
+  assert.equal(roundMinor(1050, 'USD'), 1050);
+  // UGX stays zero-decimal: Stripe's currency page lists it as zero-decimal and
+  // also as a two-decimal special case, so nothing is changed until that is clear.
+  assert.equal(toMinor(5000, 'UGX'), 5000);
+  // The cart charges what it shows: whole forints, the same value for PayPal.
+  const huf = priceOrder({ currency: 'HUF', products: { mug: { price: 1999.5, options: [{ values: [{ price: 0.4 }] }], ship: true } }, shipping: { enabled: false } }, [{ id: 'mug', qty: 3, opt: [0] }]);
+  assert.equal(huf.lines[0].unit, 200000);
+  assert.equal(huf.total, 600000);
+  assert.equal(paypalValue(huf.lines[0].unit, 'HUF'), '2000');
+  assert.doesNotMatch(formatMoney(huf.total, 'HUF', 'hu'), /,\d/);
 });
 
 test('totals include option prices and quantities', () => {
@@ -158,6 +176,32 @@ test('quote totals: sub-cent unit prices and zero-decimal currencies', () => {
   assert.deepEqual([jpy.deposit, jpy.balance], [501, 500]); // 500.5 → 501
 });
 
+test('quote totals in HUF, TWD and ISK: deposits and lines in whole units, as charged', () => {
+  const plain = { samples: [], shipping: { price: 0 }, discount: 0, status: 'sent', paid: {} };
+  // 30 % of 10 001 Ft is 3000.30 Ft: the deposit is 3000 Ft and the balance 7001 Ft.
+  const huf = quoteTotals({ ...plain, items: [{ qty: 1, price: 10001 }], deposit: 30 }, 'HUF');
+  assert.deepEqual([huf.total, huf.deposit, huf.balance], [1000100, 300000, 700100]);
+  assert.deepEqual([paypalValue(huf.deposit, 'HUF'), paypalValue(huf.balance, 'HUF')], ['3000', '7001']);
+  assert.match(formatMoney(huf.deposit, 'HUF', 'hu'), /^3\D?000\s?Ft$/);
+  // 50 % of 999 TWD
+  const twd = quoteTotals({ ...plain, items: [{ qty: 3, price: 333 }], deposit: 50 }, 'TWD');
+  assert.deepEqual([twd.deposit, twd.balance], [50000, 49900]);
+  // ISK: a sub-unit line total is rounded once, to whole krónur.
+  const isk = quoteTotals({ ...plain, items: [{ qty: 1, price: 1001 }, { qty: 3, price: 0.5 }], deposit: 30 }, 'ISK');
+  assert.deepEqual([isk.items, isk.total, isk.deposit, isk.balance], [100300, 100300, 30100, 70200]);
+  assert.equal(lineMinor(0.5, 3, 'HUF'), 200);
+  assert.equal(lineMinor(0.035, 1000, 'USD'), 3500); // other currencies are unchanged
+  // A recorded deposit amount is whole too.
+  assert.equal(quoteTotals({ ...plain, items: [{ qty: 1, price: 10001 }], deposit: 30, depositAmount: 3000.3 }, 'HUF').deposit, 300000);
+});
+
+test('unit prices keep their extra decimals', () => {
+  assert.equal(unitPrice(0.035, 'USD', 'en'), '$0.035');
+  assert.equal(unitPrice(12, 'USD', 'en'), '$12.00');
+  assert.equal(unitPrice(1250.5, 'JPY', 'en'), '¥1,250.5');
+  assert.match(unitPrice(0.5, 'HUF', 'en'), /0\.50/);
+});
+
 test('quote totals: a discount never makes the total negative, bad numbers cannot be paid', () => {
   const t = quoteTotals(quote({ discount: 5000 }), 'USD');
   assert.equal(t.discount, t.subtotal);
@@ -201,6 +245,32 @@ test('quoteDue: what the buyer can pay now', () => {
   assert.deepEqual(quoteDue(quote({ validUntil: '2026-11-01', paid: { deposit: '2026-10-20' } }), day), ['balance']);
   // A deposit was paid but the seller changed to one payment: never ask for the full amount again.
   assert.deepEqual(quoteDue(quote({ deposit: 0, paid: { deposit: '2026-12-01' } }), day), []);
+  // A split quote paid in full: nothing more.
+  assert.deepEqual(quoteDue(quote({ status: 'production', paid: { deposit: null, balance: null, full: '2026-12-01' } }), day), []);
+});
+
+test('quoteDue: a part with nothing to pay is never due', () => {
+  const day = '2026-12-05';
+  // The quote was reduced after a deposit of 300.00: the balance is 0.
+  const over = quote({ status: 'production', paid: { deposit: '2026-12-01' }, depositAmount: 300, items: [{ qty: 1, price: 50 }], samples: [], shipping: { price: 0 }, discount: 0 });
+  assert.equal(partAmount(quoteTotals(over, 'USD'), 'balance'), 0);
+  assert.deepEqual(quoteDue(over, day), []);
+  // 30 % of 0.01 rounds to 0: only the full amount can be paid.
+  const tiny = quote({ items: [{ qty: 1, price: 0.01 }], samples: [], shipping: { price: 0 }, discount: 0 });
+  assert.deepEqual(quoteDue(tiny, day), ['full']);
+  // Nothing to pay at all.
+  assert.deepEqual(quoteDue(quote({ items: [{ qty: 1, price: 0 }], samples: [], shipping: { price: 0 }, discount: 0 }), day), []);
+  assert.deepEqual(quoteDue(quote({ discount: 100000, shipping: { price: 0 } }), day), []);
+  // The quote's own currency decides the rounding.
+  assert.deepEqual(quoteDue({ ...quote({ items: [{ qty: 1, price: 1 }], samples: [], shipping: { price: 0 }, discount: 0 }), currency: 'HUF' }, day), ['full']);
+});
+
+test('number checks shared by the build and the admin', () => {
+  assert.deepEqual([amountOk(0), amountOk('12.5'), amountOk(''), amountOk(null), amountOk(-1), amountOk('abc'), amountOk(true)], [true, true, false, false, false, false, false]);
+  assert.deepEqual([optionalAmountOk(''), optionalAmountOk(null), optionalAmountOk(undefined), optionalAmountOk(0), optionalAmountOk(-5)], [true, true, true, true, false]);
+  assert.deepEqual([priceOk(0), priceOk(-0.01), priceOk('x')], [true, false, false]);
+  assert.deepEqual([quoteQtyOk(1), quoteQtyOk(999999), quoteQtyOk(1000000), quoteQtyOk(0), quoteQtyOk(2.5), quoteQtyOk('')], [true, true, false, false, false, false]);
+  assert.deepEqual([tierMinOk(2), tierMinOk(999999), tierMinOk(1000000), tierMinOk(1), tierMinOk('')], [true, true, false, false, false]);
 });
 
 test('units: plural forms per language, English fallback', () => {

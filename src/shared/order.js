@@ -6,7 +6,9 @@
 
 const STRIPE_ZERO = ['BIF', 'CLP', 'DJF', 'GNF', 'JPY', 'KMF', 'KRW', 'MGA', 'PYG', 'RWF', 'UGX', 'VND', 'VUV', 'XAF', 'XOF', 'XPF'];
 const THREE = ['BHD', 'JOD', 'KWD', 'OMR', 'TND'];
-// Shown without decimals even though Stripe counts them in hundredths.
+// Counted in hundredths (Stripe's rule) but always whole units: Stripe
+// cannot charge fractions of ISK, and PayPal takes HUF and TWD without
+// decimals. Every amount in these currencies is rounded to whole units.
 const SHOW_ZERO = ['HUF', 'ISK', 'TWD'];
 
 // Currencies PayPal accepts for checkout, and the ones it wants without decimals.
@@ -45,10 +47,22 @@ export function exponent(currency) {
   return 2;
 }
 
+// Decimals that prices really have: 0 for HUF, ISK and TWD.
+export function decimals(currency) {
+  return SHOW_ZERO.includes(String(currency).toUpperCase()) ? 0 : exponent(currency);
+}
+const stepOf = (currency) => 10 ** (exponent(currency) - decimals(currency));
+
+// Rounds an amount in minor units to one that can be charged (whole forints).
+export function roundMinor(minor, currency) {
+  const step = stepOf(currency);
+  return Math.round(minor / step) * step;
+}
+
 export function toMinor(amount, currency) {
   const n = Number(amount);
   if (!Number.isFinite(n) || n < 0) return NaN;
-  return Math.round(n * 10 ** exponent(currency));
+  return Math.round(n * 10 ** decimals(currency)) * stepOf(currency);
 }
 
 export function fromMinor(minor, currency) {
@@ -87,6 +101,21 @@ export function formatMoney(minor, currency, locale = 'en') {
     formatters.set(key, f);
   }
   return f.format(major);
+}
+
+// A unit price, which can have up to four more decimals than the currency
+// (0.035 USD a piece). Line totals are rounded, unit prices are shown as typed.
+export function unitPrice(amount, currency, locale = 'en') {
+  const c = String(currency).toUpperCase();
+  const e = exponent(c);
+  const n = Number(amount);
+  const scaled = n * 10 ** e;
+  if (Math.abs(scaled - Math.round(scaled)) < 1e-6) return formatMoney(Math.round(scaled), c, locale);
+  try {
+    return new Intl.NumberFormat(locale, { style: 'currency', currency: c, minimumFractionDigits: e, maximumFractionDigits: e + 4 }).format(n);
+  } catch {
+    return `${n} ${c}`;
+  }
 }
 
 // Picks the shipping zone for a country: an exact country match first, then "*".
@@ -211,13 +240,14 @@ export function quoteId() {
 }
 
 // A quote line in minor units. Wholesale unit prices may have up to four more
-// decimals than the currency (0.035 USD a piece); the line total is rounded once.
+// decimals than the currency (0.035 USD a piece); the line total is rounded
+// once, to whole units for HUF, ISK and TWD.
 export function lineMinor(price, qty, currency) {
   const p = Number(price);
   const q = Number(qty);
   if (!Number.isFinite(p) || p < 0 || !Number.isInteger(q) || q < 0) return NaN;
   const scaled = Math.round(p * 10 ** (exponent(currency) + 4));
-  return Math.round((scaled * q) / 1e4);
+  return roundMinor((scaled * q) / 1e4, currency);
 }
 
 // { items, samples, subtotal, discount, shipping, total, deposit, balance }
@@ -236,23 +266,29 @@ export function quoteTotals(q, currency) {
   const pct = Number(q.deposit) || 0;
   const split = pct > 0 && pct < 100;
   const fixed = split && q.depositAmount != null && q.depositAmount !== '' ? toMinor(q.depositAmount, currency) : null;
-  const deposit = !split ? 0 : fixed !== null ? fixed : Math.round((total * pct) / 100);
+  const deposit = !split ? 0 : fixed !== null ? fixed : roundMinor((total * pct) / 100, currency);
   return { items, samples, subtotal, discount, shipping, total, deposit, balance: Math.max(0, total - deposit) };
 }
 
 export const isSplit = (q) => { const pct = Number(q && q.deposit) || 0; return pct > 0 && pct < 100; };
 
 // Which parts of a quote can be paid now: "deposit", "balance" and/or "full".
-// today is "YYYY-MM-DD"; validUntil is the last day the quote can be accepted.
+// today is "YYYY-MM-DD" (UTC, in the build, the browser and the Worker alike);
+// validUntil is the last day the quote can be accepted. A part with nothing
+// to pay (a balance of 0 after a large deposit) is never due.
 export function quoteDue(q, today = new Date().toISOString().slice(0, 10)) {
   if (!q || !['sent', 'accepted', 'deposit', 'production', 'ready', 'shipped'].includes(q.status)) return [];
   const paid = q.paid || {};
   const anyPaid = !!(paid.deposit || paid.balance || paid.full);
   if (paid.full) return [];
   if (!anyPaid && q.validUntil && today > q.validUntil) return [];
-  if (!isSplit(q)) return anyPaid ? [] : ['full'];
-  if (!paid.deposit) return paid.balance ? [] : ['deposit', 'full'];
-  return paid.balance ? [] : ['balance'];
+  let parts;
+  if (!isSplit(q)) parts = anyPaid ? [] : ['full'];
+  else if (!paid.deposit) parts = paid.balance ? [] : ['deposit', 'full'];
+  else parts = paid.balance ? [] : ['balance'];
+  if (!parts.length) return parts;
+  const totals = quoteTotals(q, q.currency);
+  return parts.filter((part) => { const a = partAmount(totals, part); return Number.isInteger(a) && a > 0; });
 }
 
 // A real calendar day as "YYYY-MM-DD" (2026-02-31 is not one).
@@ -266,6 +302,19 @@ export function isDay(v) {
 export function partAmount(totals, part) {
   return part === 'deposit' ? totals.deposit : part === 'balance' ? totals.balance : part === 'full' ? totals.total : NaN;
 }
+
+// Checks of numbers the owner typed, shared by the build (src/lib/data.js)
+// and the admin, so the admin never publishes a file the build refuses.
+// A number the owner typed, or NaN when it is missing or not a number.
+export const typedAmount = (v) => (v === '' || v === null || v === undefined || typeof v === 'boolean' ? NaN : Number(v));
+export const amountOk = (v) => { const n = typedAmount(v); return Number.isFinite(n) && n >= 0; };
+// Discount and shipping cost: empty means 0.
+export const optionalAmountOk = (v) => v === '' || v == null || amountOk(v);
+// A product's normal price.
+export const priceOk = (v) => { const n = Number(v); return Number.isFinite(n) && n >= 0; };
+export const quoteQtyOk = (v) => { const n = Number(v); return Number.isInteger(n) && n >= 1 && n <= MAX_RFQ_QTY; };
+// The quantity a volume price starts at.
+export const tierMinOk = (v) => { const n = Number(v); return Number.isInteger(n) && n >= 2 && n <= MAX_RFQ_QTY; };
 
 // "20 pieces" with the plural rules of the language. table is
 // { <lang>: { piece: { name, one, other, … } } } from the "_units" of the

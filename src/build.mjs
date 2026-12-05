@@ -332,9 +332,16 @@ const adminMeta = {
 write('admin/index.html', minify(String(adminPage(def, adminMeta))));
 if (s.demo) {
   // Demo shops let visitors look around the admin without saving anything.
+  // Real quotes stay out: only files marked "sample": true are shown.
   const raw = { 'shop/settings.json': readFileSync(join(shopDir, 'settings.json'), 'utf8') };
   for (const f of readdirSync(join(shopDir, 'products')).filter((x) => x.endsWith('.json'))) raw[`shop/products/${f}`] = readFileSync(join(shopDir, 'products', f), 'utf8');
-  if (existsSync(join(shopDir, 'quotes'))) for (const f of readdirSync(join(shopDir, 'quotes')).filter((x) => x.endsWith('.json'))) raw[`shop/quotes/${f}`] = readFileSync(join(shopDir, 'quotes', f), 'utf8');
+  const sample = (text) => { try { return JSON.parse(text).sample === true; } catch { return false; } };
+  if (existsSync(join(shopDir, 'quotes'))) {
+    for (const f of readdirSync(join(shopDir, 'quotes')).filter((x) => x.endsWith('.json'))) {
+      const text = readFileSync(join(shopDir, 'quotes', f), 'utf8');
+      if (sample(text)) raw[`shop/quotes/${f}`] = text;
+    }
+  }
   write('admin/demo.json', JSON.stringify(raw));
 }
 

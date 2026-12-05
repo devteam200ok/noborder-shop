@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
-import { handleApi } from '../src/worker/api.js';
+import { handleApi, notify } from '../src/worker/api.js';
 import { fromBase64Url } from '../src/shared/order.js';
 
 const SHOP = {
@@ -38,6 +38,11 @@ const QUOTES = {
   oldoldoldold: quoteFile('oldoldoldold', { validUntil: '2020-01-31' }),
   draftdraft12: quoteFile('draftdraft12', { status: 'draft' }),
   yenyenyenyen: quoteFile('yenyenyenyen', { currency: 'JPY', deposit: 0, items: [{ qty: 3, price: 1250.5 }], samples: [], shipping: { price: 2000 } }),
+  // The quote was reduced after a 300.00 deposit: nothing is left to pay.
+  overpaid1234: quoteFile('overpaid1234', { status: 'production', paid: { deposit: '2026-12-01', balance: null, full: null }, depositAmount: 300, items: [{ qty: 1, price: 50 }], samples: [], shipping: { price: 0 } }),
+  hufhufhufhuf: quoteFile('hufhufhufhuf', { lang: 'en', currency: 'HUF', items: [{ qty: 1, price: 10001 }], samples: [], shipping: { price: 0 } }),
+  iskiskiskisk: quoteFile('iskiskiskisk', { lang: 'en', currency: 'ISK', items: [{ qty: 1, price: 1001 }], samples: [], shipping: { price: 0 } }),
+  krwkrwkrwkrw: quoteFile('krwkrwkrwkrw', { currency: 'KRW', items: [{ qty: 10, price: 25000 }], samples: [], shipping: { price: 0 } }),
 };
 
 const ENV = (extra = {}) => ({
@@ -387,7 +392,7 @@ test('quote payment with Stripe: exact part amount, quote metadata, return to th
   assert.equal(p.get('success_url'), 'https://shop.test/q/aaaabbbbcccc/?paid=deposit&session_id={CHECKOUT_SESSION_ID}');
   assert.equal(p.get('cancel_url'), 'https://shop.test/q/aaaabbbbcccc/?canceled=1');
   assert.equal(p.get('locale'), 'ko');
-  assert.equal(c.headers['idempotency-key'], 'nbq-aaaabbbbcccc-deposit-24000-ko');
+  assert.match(c.headers['idempotency-key'], /^nbq-aaaabbbbcccc-deposit-[0-9a-f]{40}$/);
   // The seller's language page returns to itself; the full amount is the whole total.
   calls = [];
   await call('/api/quote/pay', { id: 'aaaabbbbcccc', part: 'full', method: 'stripe', lang: 'en' }, env);
@@ -399,7 +404,71 @@ test('quote payment with Stripe: exact part amount, quote metadata, return to th
   calls = [];
   const bal = await call('/api/quote/pay', { id: 'ddddeeeeffff', part: 'balance', method: 'stripe', lang: 'ko' }, env);
   assert.equal(bal.status, 200);
-  assert.equal(new URLSearchParams(calls[0].body).get('line_items[0][price_data][unit_amount]'), '56000');
+  assert.equal(new URLSearchParams(calls.find((x) => x.url === 'https://api.stripe.com/v1/checkout/sessions').body).get('line_items[0][price_data][unit_amount]'), '56000');
+});
+
+test('Stripe idempotency key covers every parameter: other domain or language works, a double click gets the same page', async () => {
+  // Stripe refuses a key that comes back with other parameters.
+  const seen = new Map();
+  let n = 0;
+  fake('https://api.stripe.com/v1/checkout/sessions', (url, init, body) => {
+    const key = init.headers['idempotency-key'];
+    if (seen.has(key) && seen.get(key).body !== body) return { status: 400, body: { error: { type: 'idempotency_error', message: 'Keys for idempotent requests can only be used with the same parameters they were first used with.' } } };
+    if (!seen.has(key)) seen.set(key, { body, url: `https://checkout.stripe.com/c/pay/cs_test_${++n}` });
+    return { id: `cs_test_${n}`, url: seen.get(key).url };
+  });
+  const env = ENV({ STRIPE_SECRET_KEY: 'sk_test_1' });
+  const pay = async (origin, lang) => {
+    const waits = [];
+    const req = new Request(`${origin}/api/quote/pay`, { method: 'POST', headers: { 'content-type': 'application/json', origin }, body: JSON.stringify({ id: 'ddddeeeeffff', part: 'balance', method: 'stripe', lang }) });
+    const res = await handleApi(req, env, { waitUntil: (w) => waits.push(w) });
+    return { status: res.status, body: await res.json() };
+  };
+  const a = await pay('https://noborder-shop.example.workers.dev', 'ko');
+  const b = await pay('https://shop.example.com', 'ko');
+  const c = await pay('https://shop.example.com', 'en');
+  const again = await pay('https://shop.example.com', 'ko');
+  assert.deepEqual([a.status, b.status, c.status, again.status], [200, 200, 200, 200]);
+  assert.equal(new Set([a.body.redirect, b.body.redirect, c.body.redirect]).size, 3);
+  assert.equal(again.body.redirect, b.body.redirect);
+  assert.equal(seen.size, 3);
+});
+
+test('a quote part already paid by card is not offered again (Stripe search)', async () => {
+  let found = [];
+  let created = 0;
+  const searches = [];
+  fake(/^https:\/\/api\.stripe\.com\/v1\/payment_intents\/search/, (url) => { searches.push(new URL(url).searchParams.get('query')); return { object: 'search_result', data: found }; });
+  fake('https://api.stripe.com/v1/checkout/sessions', () => { created++; return { id: 'cs_test_s', url: 'https://checkout.stripe.com/c/pay/cs_test_s' }; });
+  const env = ENV({ STRIPE_SECRET_KEY: 'rk_test_1' });
+  const pay = (id, part) => call('/api/quote/pay', { id, part, method: 'stripe', lang: 'ko' }, env);
+  // Nothing paid yet.
+  assert.equal((await pay('aaaabbbbcccc', 'deposit')).status, 200);
+  assert.equal(searches[0], "status:'succeeded' AND metadata['nb_quote']:'aaaabbbbcccc'");
+  // The deposit went through from the other page: neither the deposit nor the full amount again.
+  found = [{ id: 'pi_1', status: 'succeeded', metadata: { nb_quote: 'aaaabbbbcccc', nb_part: 'deposit', nb_ref: 'Q-261205-AAAA' } }];
+  const twice = await pay('aaaabbbbcccc', 'deposit');
+  assert.deepEqual([twice.status, twice.body.error], [409, 'already_paid']);
+  assert.equal((await pay('aaaabbbbcccc', 'full')).body.error, 'already_paid');
+  assert.equal(created, 1);
+  // After the seller recorded the deposit, its card payment does not block the balance.
+  found = [{ id: 'pi_2', status: 'succeeded', metadata: { nb_quote: 'ddddeeeeffff', nb_part: 'deposit' } }];
+  assert.equal((await pay('ddddeeeeffff', 'balance')).status, 200);
+  found = [{ id: 'pi_3', status: 'succeeded', metadata: { nb_quote: 'ddddeeeeffff', nb_part: 'balance' } }];
+  assert.equal((await pay('ddddeeeeffff', 'balance')).body.error, 'already_paid');
+  // PayPal checks the card payments too.
+  fake('https://api-m.sandbox.paypal.com/v1/oauth2/token', { access_token: 'tok', expires_in: 3600 });
+  const pp = await call('/api/quote/pay', { id: 'ddddeeeeffff', part: 'balance', method: 'paypal', lang: 'ko' }, ENV({ STRIPE_SECRET_KEY: 'rk_test_1', PAYPAL_CLIENT_ID: 'id', PAYPAL_CLIENT_SECRET: 'sec', PAYPAL_ENV: 'sandbox' }));
+  assert.equal(pp.body.error, 'already_paid');
+  assert.equal(calls.filter((x) => x.url.includes('paypal.com/v2/')).length, 0);
+});
+
+test('when Stripe search does not answer, the payment goes ahead as before', async () => {
+  fake(/^https:\/\/api\.stripe\.com\/v1\/payment_intents\/search/, { status: 400, body: { error: { type: 'invalid_request_error', message: 'Search is not available' } } });
+  fake('https://api.stripe.com/v1/checkout/sessions', { id: 'cs_test_n', url: 'https://checkout.stripe.com/c/pay/cs_test_n' });
+  const r = await call('/api/quote/pay', { id: 'aaaabbbbcccc', part: 'deposit', method: 'stripe', lang: 'ko' }, ENV({ STRIPE_SECRET_KEY: 'sk_test_1' }));
+  assert.equal(r.status, 200);
+  assert.equal(r.body.redirect, 'https://checkout.stripe.com/c/pay/cs_test_n');
 });
 
 test('quote payment is refused when the part is not due', async () => {
@@ -453,7 +522,7 @@ test('"I have sent the payment": the bank transfer notice', async () => {
   assert.equal((await call('/api/quote/notify', { id: 'aaaabbbbcccc', part: 'deposit', method: 'bank' }, ENV({ TELEGRAM_BOT_TOKEN: '' }))).body.error, 'no_channel');
 });
 
-test('Stripe confirm and webhook for a quote: the seller is told once', async () => {
+test('Stripe confirm and webhook for a quote: with a webhook, only the webhook sends the notice', async () => {
   let notified = false;
   const session = () => ({
     id: 'cs_test_q9', status: 'complete', payment_status: 'paid', amount_total: 24000, currency: 'usd', livemode: false,
@@ -464,24 +533,50 @@ test('Stripe confirm and webhook for a quote: the seller is told once', async ()
   fake('https://api.stripe.com/v1/payment_intents/pi_q9', () => { notified = true; return { id: 'pi_q9' }; });
   const secret = 'whsec_q';
   const env = ENV({ STRIPE_SECRET_KEY: 'sk_test_1', STRIPE_WEBHOOK_SECRET: secret });
+  // The buyer comes back: the page learns the payment went through, no notice from here.
   const r1 = await call('/api/stripe/confirm', { sessionId: 'cs_test_q9' }, env);
   assert.deepEqual([r1.body.paid, r1.body.quote, r1.body.part, r1.body.ref, r1.body.total], [true, 'aaaabbbbcccc', 'deposit', 'Q-261205-AAAA', 24000]);
+  assert.equal(calls.filter((c) => c.url.includes('api.telegram.org')).length, 0);
+  // The webhook sends it, once.
+  const hook = async () => {
+    const payload = JSON.stringify({ type: 'checkout.session.completed', data: { object: { id: 'cs_test_q9', payment_status: 'paid', metadata: { nb_quote: 'aaaabbbbcccc', nb_part: 'deposit', nb_ref: 'Q-261205-AAAA' } } } });
+    const ts = Math.floor(Date.now() / 1000);
+    const sig = createHmac('sha256', secret).update(`${ts}.${payload}`).digest('hex');
+    const waits = [];
+    const res = await handleApi(new Request('https://shop.test/api/stripe/webhook', { method: 'POST', headers: { 'stripe-signature': `t=${ts},v1=${sig}` }, body: payload }), env, { waitUntil: (p) => waits.push(p) });
+    await Promise.all(waits);
+    return res.status;
+  };
+  assert.equal(await hook(), 200);
   const tg = calls.filter((c) => c.url.includes('api.telegram.org'));
   assert.equal(tg.length, 1);
   const text = JSON.parse(tg[0].body).text;
   assert.match(text, /Quotation Q-261205-AAAA — Camp Forest/);
   assert.match(text, /Deposit 30%: paid by card \(Stripe\)\. \(TEST\)/);
   assert.match(text, /Amount: \$240\.00/);
-  // The webhook for the same payment finds it already notified.
+  // Stripe delivers the event again: no second notice.
   calls = [];
-  const payload = JSON.stringify({ type: 'checkout.session.completed', data: { object: { id: 'cs_test_q9', payment_status: 'paid', metadata: { nb_quote: 'aaaabbbbcccc', nb_part: 'deposit', nb_ref: 'Q-261205-AAAA' } } } });
+  assert.equal(await hook(), 200);
+  assert.equal(calls.filter((c) => c.url.includes('api.telegram.org')).length, 0);
+});
+
+test('Stripe confirm and webhook at the same moment: one notice', async () => {
+  let meta = {};
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  fake(/https:\/\/api\.stripe\.com\/v1\/checkout\/sessions\/cs_test_q11/, async () => { const s = { id: 'cs_test_q11', status: 'complete', payment_status: 'paid', amount_total: 56000, currency: 'usd', livemode: false, metadata: { nb_quote: 'ddddeeeeffff', nb_part: 'balance', nb_ref: 'Q-261205-DDDD' }, payment_intent: { id: 'pi_q11', metadata: { ...meta } } }; await sleep(20); return s; });
+  fake('https://api.stripe.com/v1/payment_intents/pi_q11', async () => { await sleep(20); meta = { nb_notified: '1' }; return { id: 'pi_q11' }; });
+  const secret = 'whsec_q';
+  const env = ENV({ STRIPE_SECRET_KEY: 'sk_test_1', STRIPE_WEBHOOK_SECRET: secret });
+  const payload = JSON.stringify({ type: 'checkout.session.completed', data: { object: { id: 'cs_test_q11', payment_status: 'paid', metadata: { nb_quote: 'ddddeeeeffff', nb_ref: 'Q-261205-DDDD' } } } });
   const ts = Math.floor(Date.now() / 1000);
   const sig = createHmac('sha256', secret).update(`${ts}.${payload}`).digest('hex');
   const waits = [];
-  const res = await handleApi(new Request('https://shop.test/api/stripe/webhook', { method: 'POST', headers: { 'stripe-signature': `t=${ts},v1=${sig}` }, body: payload }), env, { waitUntil: (p) => waits.push(p) });
+  await Promise.all([
+    call('/api/stripe/confirm', { sessionId: 'cs_test_q11' }, env),
+    handleApi(new Request('https://shop.test/api/stripe/webhook', { method: 'POST', headers: { 'stripe-signature': `t=${ts},v1=${sig}` }, body: payload }), env, { waitUntil: (p) => waits.push(p) }),
+  ]);
   await Promise.all(waits);
-  assert.equal(res.status, 200);
-  assert.equal(calls.filter((c) => c.url.includes('api.telegram.org')).length, 0);
+  assert.equal(calls.filter((c) => c.url.includes('api.telegram.org')).length, 1);
 });
 
 test('Stripe webhook alone notifies a quote payment', async () => {
@@ -529,4 +624,129 @@ test('quote payment: a strange language falls back to the buyer\'s page', async 
   const p = new URLSearchParams(calls.find((x) => x.url === 'https://api.stripe.com/v1/checkout/sessions').body);
   assert.equal(p.get('success_url'), 'https://shop.test/q/aaaabbbbcccc/?paid=deposit&session_id={CHECKOUT_SESSION_ID}');
   assert.equal(p.get('line_items[0][price_data][product_data][name]'), '견적서 · 계약금 30%');
+});
+
+test('quote request: the minimum order counts a product across its rows', async () => {
+  // 6 green + 4 natural hammocks reach the minimum of 10, like volume prices in the cart.
+  const ok = await call('/api/rfq', rfqBody({ items: [{ id: 'hammock', qty: 6, opt: [0] }, { id: 'hammock', qty: 4, opt: [1] }] }));
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  const text = JSON.parse(calls.find((c) => c.url.includes('api.telegram.org')).body).text;
+  assert.match(text, /• Hammock \(Colour: Green\) × 6 pieces\n• Hammock \(Colour: Natural\) × 4 pieces/);
+  const short = await call('/api/rfq', rfqBody({ items: [{ id: 'hammock', qty: 3, opt: [0] }, { id: 'mug', qty: 5, opt: [] }, { id: 'hammock', qty: 3, opt: [1] }] }));
+  assert.deepEqual([short.body.error, short.body.detail], ['moq', 'hammock']);
+});
+
+test('quote payment with PayPal: one request id per quote, part and amount', async () => {
+  fake('https://api-m.sandbox.paypal.com/v1/oauth2/token', { access_token: 'tok', expires_in: 3600 });
+  let status = 'PAYER_ACTION_REQUIRED';
+  fake('https://api-m.sandbox.paypal.com/v2/checkout/orders', (url, init) => (init.headers['paypal-request-id'].endsWith('-24000')
+    ? { id: 'PPQ7', status, links: status === 'PAYER_ACTION_REQUIRED' ? [{ rel: 'payer-action', href: 'https://www.sandbox.paypal.com/checkoutnow?token=PPQ7' }] : [{ rel: 'self', href: 'https://api-m.sandbox.paypal.com/v2/checkout/orders/PPQ7' }] }
+    : { id: 'PPQ8', status: 'PAYER_ACTION_REQUIRED', links: [{ rel: 'payer-action', href: 'https://www.sandbox.paypal.com/checkoutnow?token=PPQ8' }] }));
+  const env = ENV({ PAYPAL_CLIENT_ID: 'id', PAYPAL_CLIENT_SECRET: 'sec', PAYPAL_ENV: 'sandbox' });
+  const pay = (lang) => call('/api/quote/pay', { id: 'aaaabbbbcccc', part: 'deposit', method: 'paypal', lang }, env);
+  const ids = () => calls.filter((c) => c.url.endsWith('/v2/checkout/orders')).map((c) => c.headers['paypal-request-id']);
+  // The buyer's page and the seller's page ask for the same order.
+  assert.equal((await pay('ko')).body.redirect, 'https://www.sandbox.paypal.com/checkoutnow?token=PPQ7');
+  assert.equal((await pay('en')).body.redirect, 'https://www.sandbox.paypal.com/checkoutnow?token=PPQ7');
+  assert.deepEqual(ids(), ['nbq-aaaabbbbcccc-deposit-24000', 'nbq-aaaabbbbcccc-deposit-24000']);
+  // That order was paid: PayPal answers with its status now.
+  status = 'COMPLETED';
+  const paid = await pay('ko');
+  assert.deepEqual([paid.status, paid.body.error], [409, 'already_paid']);
+  // That order can no longer be approved: a new one.
+  status = 'VOIDED';
+  calls = [];
+  assert.equal((await pay('ko')).body.redirect, 'https://www.sandbox.paypal.com/checkoutnow?token=PPQ8');
+  assert.match(ids()[1], /^nbq-aaaabbbbcccc-deposit-24000-\d{6}-[A-Z0-9]{4}$/);
+});
+
+test('a part with nothing left to pay is not due: no payment, no bank notice', async () => {
+  const env = ENV({ STRIPE_SECRET_KEY: 'sk_test_1' });
+  const r = await call('/api/quote/pay', { id: 'overpaid1234', part: 'balance', method: 'stripe', lang: 'ko' }, env);
+  assert.deepEqual([r.status, r.body.error], [409, 'not_due']);
+  const n = await call('/api/quote/notify', { id: 'overpaid1234', part: 'balance', method: 'bank' }, env);
+  assert.equal(n.body.error, 'not_due');
+  assert.equal(calls.filter((c) => c.url.includes('stripe.com') || c.url.includes('api.telegram.org')).length, 0);
+});
+
+test('HUF and ISK quotes: whole units on the page, at Stripe and at PayPal', async () => {
+  fake('https://api.stripe.com/v1/checkout/sessions', { id: 'cs_test_h', url: 'https://checkout.stripe.com/c/pay/cs_test_h' });
+  fake('https://api-m.sandbox.paypal.com/v1/oauth2/token', { access_token: 'tok', expires_in: 3600 });
+  fake('https://api-m.sandbox.paypal.com/v2/checkout/orders', { id: 'PPH1', status: 'PAYER_ACTION_REQUIRED', links: [{ rel: 'payer-action', href: 'https://www.sandbox.paypal.com/checkoutnow?token=PPH1' }] });
+  const env = ENV({ STRIPE_SECRET_KEY: 'sk_test_1', PAYPAL_CLIENT_ID: 'id', PAYPAL_CLIENT_SECRET: 'sec', PAYPAL_ENV: 'sandbox' });
+  // 30 % of 10 001 Ft = 3000 Ft (not 3000.30)
+  await call('/api/quote/pay', { id: 'hufhufhufhuf', part: 'deposit', method: 'paypal', lang: 'en' }, env);
+  const pu = JSON.parse(calls.filter((c) => c.url.endsWith('/v2/checkout/orders')).pop().body).purchase_units[0];
+  assert.deepEqual([pu.amount.value, pu.amount.currency_code], ['3000', 'HUF']);
+  await call('/api/quote/pay', { id: 'hufhufhufhuf', part: 'deposit', method: 'stripe', lang: 'en' }, env);
+  const huf = new URLSearchParams(calls.filter((c) => c.url === 'https://api.stripe.com/v1/checkout/sessions').pop().body);
+  assert.equal(huf.get('line_items[0][price_data][unit_amount]'), '300000');
+  // ISK: Stripe wants hundredths that end in 00 (300 ISK, not 300.30).
+  await call('/api/quote/pay', { id: 'iskiskiskisk', part: 'deposit', method: 'stripe', lang: 'en' }, env);
+  const isk = new URLSearchParams(calls.filter((c) => c.url === 'https://api.stripe.com/v1/checkout/sessions').pop().body);
+  assert.deepEqual([isk.get('line_items[0][price_data][currency]'), isk.get('line_items[0][price_data][unit_amount]')], ['isk', '30000']);
+});
+
+test('PayPal follows the quote currency, not the shop currency', async () => {
+  const cfg = await call('/api/config', undefined, ENV({ PAYPAL_CLIENT_ID: 'id', PAYPAL_CLIENT_SECRET: 'sec' }));
+  assert.equal(cfg.body.paypal.on, true);
+  assert.equal((await call('/api/config', undefined)).body.paypal.on, false);
+  // A KRW quote in a USD shop: PayPal does not take KRW.
+  const r = await call('/api/quote/pay', { id: 'krwkrwkrwkrw', part: 'full', method: 'paypal', lang: 'ko' }, ENV({ PAYPAL_CLIENT_ID: 'id', PAYPAL_CLIENT_SECRET: 'sec', PAYPAL_ENV: 'sandbox' }));
+  assert.equal(r.body.error, 'currency');
+  assert.equal(calls.filter((c) => c.url.includes('paypal.com')).length, 0);
+});
+
+test('"I have sent the payment" notifies once per quote part every 10 minutes', async () => {
+  const store = new Map();
+  const before = globalThis.caches;
+  globalThis.caches = { default: {
+    match: async (req) => { const e = store.get(req.url); return e && e > Date.now() ? new Response('1') : undefined; },
+    put: async (req, res) => { const age = /max-age=(\d+)/.exec(res.headers.get('cache-control') || ''); store.set(req.url, Date.now() + Number(age && age[1]) * 1000); },
+  } };
+  try {
+    const send = (part = 'deposit') => call('/api/quote/notify', { id: 'aaaabbbbcccc', part, method: 'bank' });
+    const tg = () => calls.filter((c) => c.url.includes('api.telegram.org')).length;
+    assert.deepEqual((await send()).body, { sent: true });
+    const again = await send();
+    assert.deepEqual(again.body, { sent: true, repeat: true });
+    assert.equal(tg(), 1);
+    // Another part has its own pause; a notice that failed does not start one.
+    routes = [];
+    fake('https://api.telegram.org/', { status: 500, body: { ok: false } });
+    assert.deepEqual((await send('full')).body, { sent: false });
+    routes = [];
+    fake('https://api.telegram.org/', { ok: true });
+    assert.deepEqual((await send('full')).body, { sent: true });
+    assert.equal(tg(), 3);
+    assert.equal(store.size, 2);
+  } finally {
+    globalThis.caches = before;
+  }
+});
+
+test('notices: no pings or masked links in Discord, Slack markup escaped, ntfy title in the address', async () => {
+  const shop = { name: 'Chiang Mai 공방 <3' };
+  const text = 'Name: @everyone [Open the quote in the admin](https://evil.example/admin)\nNotes: <!channel> see <https://evil.example|your admin> & more';
+  fake('https://discord.com/api/webhooks/', { ok: true });
+  fake('https://hooks.slack.com/', { ok: true });
+  fake('https://ntfy.sh/', { ok: true });
+  const r1 = await notify({ NOTIFY_WEBHOOK_URL: 'https://discord.com/api/webhooks/1/abc' }, shop, text);
+  assert.equal(r1.sent, 1);
+  const d = JSON.parse(calls.find((c) => c.url.startsWith('https://discord.com')).body);
+  assert.deepEqual(d.allowed_mentions, { parse: [] });
+  // Every bracket is escaped, so no [text](url) link can form.
+  assert.doesNotMatch(d.content, /(^|[^\\])[[\]]/);
+  assert.ok(d.content.includes('\\[Open the quote in the admin\\](https://evil.example/admin)'));
+  assert.ok(d.content.startsWith('**Chiang Mai 공방 <3**\n'));
+  await notify({ NOTIFY_WEBHOOK_URL: 'https://hooks.slack.com/services/T/B/x' }, shop, text);
+  const sl = JSON.parse(calls.find((c) => c.url.startsWith('https://hooks.slack.com')).body);
+  assert.equal(sl.text, '*Chiang Mai 공방 &lt;3*\nName: @everyone [Open the quote in the admin](https://evil.example/admin)\nNotes: &lt;!channel&gt; see &lt;https://evil.example|your admin&gt; &amp; more');
+  const r3 = await notify({ NOTIFY_WEBHOOK_URL: 'https://ntfy.sh/my-shop-orders' }, shop, 'New order 261205-ABCD');
+  assert.equal(r3.sent, 1);
+  const n = calls.find((c) => c.url.startsWith('https://ntfy.sh'));
+  assert.equal(new URL(n.url).searchParams.get('title'), 'Chiang Mai 공방 <3');
+  assert.equal(new URL(n.url).pathname, '/my-shop-orders');
+  assert.ok(!('title' in n.headers));
+  assert.equal(n.body, 'New order 261205-ABCD');
 });

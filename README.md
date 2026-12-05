@@ -68,7 +68,7 @@ Turn payment methods on or off in the admin (**Payments**). Keys are never store
 | Secret | What it is for |
 | --- | --- |
 | `STRIPE_SECRET_KEY` | Stripe secret key, or a restricted key with **Checkout Sessions: Write** and **PaymentIntents: Write**. Test keys show a test-mode notice to buyers. |
-| `STRIPE_WEBHOOK_SECRET` | Optional. If you add a Stripe webhook for `https://<your-shop>/api/stripe/webhook` (event `checkout.session.completed`), you are notified even if the buyer closes the page after paying. |
+| `STRIPE_WEBHOOK_SECRET` | Optional. If you add a Stripe webhook for `https://<your-shop>/api/stripe/webhook` (event `checkout.session.completed`), you are notified even if the buyer closes the page after paying. With this secret set, card payment notices come from the webhook only. |
 | `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET` | A PayPal REST app from [developer.paypal.com](https://developer.paypal.com/dashboard/applications/live). Live or sandbox is detected automatically (`PAYPAL_ENV` can force it). |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Order and quote request notifications in Telegram. The admin helps you find the chat ID. |
 | `NOTIFY_WEBHOOK_URL` | Order and quote request notifications to Discord, Slack, ntfy or any URL that accepts JSON. |
@@ -92,7 +92,7 @@ Stripe accounts are available to businesses in about 46 countries and PayPal in 
 shop/
   settings.json        shop name, languages, currency, contacts, payments, shipping, reviews, policies, wholesale
   products/*.json      one file per product; the file name is the web address
-  quotes/*.json        wholesale quotations made in the admin; the file name is the secret part of the quote link
+  quotes/*.json        wholesale quotations made in the admin; the file name is the random part of the quote link
   images/              photos (the admin adds a small version "*.sm.webp" for product grids)
 locales/*.json         52 language packs
 src/                   build script, page templates, styles, browser code, checkout Worker
@@ -122,11 +122,11 @@ Full reference: [nobordermarket.org/docs/files](https://www.nobordermarket.org/d
 Turn on **Wholesale** in **Admin → Shop details** to sell larger quantities, for example 20 hammocks from a workshop in Cambodia to a campsite in Korea.
 
 - **Product pages** show volume prices, the minimum order, a sample price, production time, capacity and what can be customized. Volume prices can apply automatically in the cart: the quantity of a product counts across all its options.
-- **Quote requests**: buyers fill in the form at `/quote/`. You get the request as a notification with a link that opens a ready-made quote in the admin. If no notification channel is set up, the buyer sends the request to you by chat instead.
-- **Quotes** are files in `shop/quotes/`, made in the admin. Each one has a page at `/q/<random id>/` in the buyer's language, with a link to yours: items, delivery terms, production progress with photos and tracking numbers, and what can be paid now (a deposit and the balance, or the full amount) by Stripe, PayPal or bank transfer. You record received payments in the admin.
+- **Quote requests**: buyers fill in the form at `/quote/`. The minimum order counts a product across all its rows, like volume prices. You get the request as a notification with a link that opens a ready-made quote in the admin. If no notification channel is set up, the buyer sends the request to you by chat instead.
+- **Quotes** are files in `shop/quotes/`, made in the admin. Each one has a page at `/q/<random id>/` in the buyer's language, with a link to yours: items, delivery terms, production progress with photos and tracking numbers, and what can be paid now (a deposit and the balance, or the full amount) by Stripe, PayPal or bank transfer. A part shows as paid only after you record it in the admin. Before a payment, the shop asks Stripe whether that part was already paid by card, so it is not offered twice.
 - **Documents**: a printable proforma invoice, commercial invoice and packing list for each quote, with labels in both languages.
 - **Ask in your language**: product and quote pages link to [NoBorder Talk](https://talk.nobordermarket.org), a free phrasebook for trade messages in 52 languages, already set to the buyer's and your language.
-- **Privacy**: quote pages are not indexed and open only with their link. Your repository may be public, so a quote file keeps only the buyer's name, company and country, never an email address, phone number or street address.
+- **Privacy**: quote pages are not indexed and not linked from your shop, but in a public repository anyone can list `shop/quotes/` and the photos in `shop/images/quotes/`, and so open every quote. Quote links are private only when your repository is private: if you send quotes, make the repository private. A quote file keeps only the buyer's name, company and country, never an email address, phone number or street address.
 
 A product's wholesale details:
 
@@ -159,6 +159,7 @@ Your data lives in `shop/`; everything else is the shop software. To update, cop
 
 - Prices are always recalculated on the server from your files, including volume prices and quote payments.
 - Payment keys live only in Cloudflare secrets. Card details are entered on Stripe or PayPal, never on your shop.
+- In Discord and Slack notices, what buyers typed cannot ping `@everyone` or hide a link behind other text.
 - The admin uses your GitHub token from your own browser and sends it only to GitHub and to your shop's own API. Use a fine-grained token limited to your shop repository.
 - Pages are served with a strict Content Security Policy and no third-party scripts. Google and Facebook embeds load only on the About page. If you turn on Cloudflare Web Analytics (cookie-free visit counts) for your domain, the policy allows it.
 

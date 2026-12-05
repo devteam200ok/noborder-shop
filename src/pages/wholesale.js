@@ -1,25 +1,21 @@
 // Wholesale pages: the box on product pages, the quote request form (/quote/),
 // quotation pages (/q/<id>/) and the printable documents. Quote pages are
-// reachable only by their random id and are never indexed.
+// linked from nowhere and never indexed; their random id keeps them private
+// only while the shop's repository (shop/quotes/) is private.
 
 import { html, raw, attrs, md } from '../lib/html.js';
 import { pick } from '../lib/i18n.js';
 import { page, icon } from './layout.js';
 import { contactLinks } from './parts.js';
-import { formatMoney, toMinor, exponent, quoteTotals, quoteDue, isSplit, lineMinor, INCOTERMS, MAX_RFQ_ROWS, MAX_RFQ_QTY, REGION_FIX, DURATION_FIX } from '../shared/order.js';
+import { formatMoney, unitPrice, toMinor, quoteTotals, quoteDue, isSplit, lineMinor, INCOTERMS, MAX_RFQ_ROWS, MAX_RFQ_QTY, REGION_FIX, DURATION_FIX } from '../shared/order.js';
 
 const L = (ctx, v) => pick(v, ctx.lang, ctx.s.language);
 const safe = (fn, fallback) => { try { return fn() || fallback; } catch { return fallback; } };
 
 // ---------------------------------------------------------------- formatting
-// Unit prices can have more decimals than the currency (0.035 USD a piece).
-export function unitPrice(amount, currency, locale) {
-  const e = exponent(currency);
-  const n = Number(amount);
-  const scaled = n * 10 ** e;
-  if (Math.abs(scaled - Math.round(scaled)) < 1e-6) return formatMoney(Math.round(scaled), currency, locale);
-  return safe(() => new Intl.NumberFormat(locale, { style: 'currency', currency, minimumFractionDigits: e, maximumFractionDigits: e + 4 }).format(n), `${n} ${currency}`);
-}
+// Unit prices can have more decimals than the currency (0.035 USD a piece):
+// unitPrice() in src/shared/order.js, also used by the browser.
+export { unitPrice };
 export const duration = (n, unit, lang) => {
   const fix = DURATION_FIX[lang] && DURATION_FIX[lang][unit];
   if (fix) return fix.replace('{n}', safe(() => new Intl.NumberFormat(lang).format(n), String(n)));
@@ -52,6 +48,9 @@ export function box(ctx, p) {
   const w = p.wholesale;
   const cur = s.currency;
   const fm = (n) => formatMoney(toMinor(n, cur), cur, ctx.locale);
+  // In the cart a volume price is rounded like any price; for quotes only it
+  // can have more decimals (0.035 a piece), as on the quotation.
+  const tierPrice = (n) => (w.cart ? fm(n) : unitPrice(n, cur, ctx.locale));
   const u = (n) => ctx.units(w.unit, n);
   const facts = [];
   if (w.moq > 1) facts.push([t('ws.moq'), u(w.moq)]);
@@ -62,7 +61,7 @@ export function box(ctx, p) {
   const note = L(ctx, w.note);
   return html`<section class="ws" aria-labelledby="h-ws">
     <h2 class="ws-t" id="h-ws">${icon('package')}<span>${t('ws.title')}</span></h2>
-    ${w.tiers.length ? html`<table class="ws-tiers"><tbody>${w.tiers.map((x) => html`<tr><th scope="row">${t('ws.from', { qty: u(x.min) })}</th><td>${t('ws.each', { price: fm(x.price) })}</td></tr>`)}</tbody></table>
+    ${w.tiers.length ? html`<table class="ws-tiers"><tbody>${w.tiers.map((x) => html`<tr><th scope="row">${t('ws.from', { qty: u(x.min) })}</th><td>${t('ws.each', { price: tierPrice(x.price) })}</td></tr>`)}</tbody></table>
     <p class="hint">${t(w.cart ? 'ws.inCart' : 'ws.quoteOnly')}</p>` : ''}
     ${facts.length ? html`<dl class="ws-facts">${facts.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>` : ''}
     ${note ? html`<div class="prose ws-note">${md(note)}</div>` : ''}
@@ -192,13 +191,19 @@ export function quote(ctx, q, o) {
   };
 
   const shipBits = [q.shipping.method ? t(`ws.ship.${q.shipping.method}`) : '', q.shipping.incoterm].filter(Boolean).join(', ');
-  const parts = split ? ['deposit', 'balance'] : ['full'];
+  // A recorded full payment is one row, also when a deposit was planned.
+  const parts = q.paid.full || !split ? ['full'] : ['deposit', 'balance'];
   const partName = (part) => t(`quote.part.${part}`, { pct: number(q.deposit, lang) });
   const partAmt = (part) => (part === 'deposit' ? tot.deposit : part === 'balance' ? tot.balance : tot.total);
+  // Paid in full (or a deposit that covers everything): nothing is due any more,
+  // and nothing is due on a delivered or canceled quote either.
+  const settled = !!(q.paid.full || q.paid.balance || (split && q.paid.deposit && tot.balance === 0));
+  const closed = settled || ['delivered', 'canceled'].includes(q.status);
   const state = (part) => {
     if (q.paid[part]) return html`<span class="qt-ok">${icon('check', 'i sm')}${t('quote.paidOn', { date: dateText(q.paid[part], lang) })}</span>`;
+    if (closed || !(partAmt(part) > 0)) return '';
     if (due.includes(part)) return t('quote.dueNow');
-    if (part === 'balance' && !q.paid.balance) return t('quote.dueLater');
+    if (part === 'balance') return t('quote.dueLater');
     return '';
   };
   const bank = s.payments.bank.enabled ? L(ctx, s.payments.bank.details) : '';
@@ -249,7 +254,7 @@ export function quote(ctx, q, o) {
   ${q.status === 'draft' || q.status === 'canceled' ? '' : html`<section class="box qt-pay" aria-labelledby="h-qt-pay" data-pay>
     <h2 class="box-t" id="h-qt-pay">${icon('card')}${t('quote.payment')}</h2>
     <ul class="qt-plan">${parts.map((part) => html`<li data-part="${part}"><span class="qt-plan-n">${partName(part)}</span><strong class="nw">${m(partAmt(part))}</strong><span class="qt-plan-s" data-part-state>${state(part)}</span></li>`)}</ul>
-    ${anyPaid && !due.length && (q.paid.full || q.paid.balance) ? html`<p class="note note-ok">${t('quote.allPaid')}</p>` : ''}
+    ${settled ? html`<p class="note note-ok">${t('quote.allPaid')}</p>` : ''}
     <p class="note note-ok" data-paid-note role="status" hidden></p>
     <p class="note note-warn" data-pay-note hidden></p>
     <div class="qt-paynow" data-pay-now hidden>
@@ -375,8 +380,14 @@ export function doc(ctx, q, kind, o) {
   const hsOf = (it, sample) => it.hs || (sample && it.product ? (q.items.find((x) => x.product === it.product) || {}).hs : '') || '';
   const pct = (lang) => number(q.deposit, lang);
   const row = (label, value) => html`<div><dt>${label}</dt><dd>${value}</dd></div>`;
+  // The named place of the delivery term: the seller's side for EXW and FOB
+  // (the country of origin, else the shop address), the buyer's country for
+  // CIF, DAP and DDP.
+  const incoPlace = ['EXW', 'FOB'].includes(q.shipping.incoterm)
+    ? (q.origin ? region(q.origin, sl) : pick(s.address, sl, s.language))
+    : region(q.buyer.country, sl);
   const facts = [
-    q.shipping.incoterm ? row(lb('quote.incoterm'), `${q.shipping.incoterm} (Incoterms 2020)${q.buyer.country ? `, ${region(q.buyer.country, sl)}` : ''}`) : '',
+    q.shipping.incoterm ? row(lb('quote.incoterm'), `${q.shipping.incoterm} (Incoterms 2020)${incoPlace ? `, ${incoPlace}` : ''}`) : '',
     q.shipping.method ? row(lb('quote.method'), lb(`ws.ship.${q.shipping.method}`)) : '',
     kind === 'proforma' && q.leadTime ? row(lb('quote.leadTime'), two(duration(q.leadTime[0], q.leadTime[1], sl), duration(q.leadTime[0], q.leadTime[1], bl))) : '',
     kind !== 'proforma' && tracking.length ? row(lb('quote.tracking'), tracking.join(', ')) : '',

@@ -16,6 +16,8 @@ const dateTextW = (d, lang) => { try { return new Intl.DateTimeFormat(lang, { da
 const fill = (s, vars) => (vars ? String(s).replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m)) : String(s));
 const pad2 = (n) => String(n).padStart(2, '0');
 const localToday = () => { const d = new Date(); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; };
+// What is due is decided on the UTC date, like the build and the Worker do.
+const utcToday = () => new Date().toISOString().slice(0, 10);
 
 async function getJSONW(url, opts) {
   const res = await fetch(url, opts);
@@ -72,7 +74,11 @@ async function rfqPage(app) {
     const bits = [];
     if (p && isWs(id)) {
       if (p.moq > 1) bits.push(T('rfq.moq', { qty: units(D.lang, unitOf(id), p.moq) }));
-      if (p.tiers && p.tiers.length) bits.push(T('rfq.from', { price: money(toMinor(Math.min(...p.tiers.map((x) => x.price)), D.currency)) }));
+      if (p.tiers && p.tiers.length) {
+        const low = Math.min(...p.tiers.map((x) => x.price));
+        // Quote-only volume prices can have more decimals (0.035 a piece); the cart rounds.
+        bits.push(T('rfq.from', { price: p.cart === false ? unitPrice(low, D.currency, D.locale) : money(toMinor(low, D.currency)) }));
+      }
     }
     el.textContent = bits.join(' · ');
     el.hidden = !bits.length;
@@ -196,6 +202,9 @@ async function rfqPage(app) {
     const flag = (el, msg) => { invalid(el, true); bad = bad || { el, msg }; };
     for (const el of [f.name, f.email, f.phone, f.country]) invalid(el, false);
     const items = [];
+    // The minimum order counts a product across its rows (6 green + 4 blue),
+    // like volume prices do.
+    const perProduct = new Map();
     for (const row of rows()) {
       const sel = $('[data-r-product]', row);
       const qty = $('[data-r-qty]', row);
@@ -206,9 +215,15 @@ async function rfqPage(app) {
       const n = Number(qty.value);
       if (!p) { flag(sel, T('rfq.err.products')); continue; }
       if (!(Number.isInteger(n) && n >= 1 && n <= D.maxQty)) { flag(qty, T('rfq.err.products')); continue; }
-      const moq = (isWs(id) && p.moq) || 1;
-      if (n < moq) { flag(qty, T('rfq.err.moq', { product: p.name, qty: units(D.lang, unitOf(id), moq) })); continue; }
       items.push({ id, qty: n, opt: $$('[data-r-opt]', row).map((s) => Number(s.value)) });
+      const sum = perProduct.get(id) || { n: 0, els: [] };
+      sum.n += n;
+      sum.els.push(qty);
+      perProduct.set(id, sum);
+    }
+    for (const [id, sum] of perProduct) {
+      const moq = (isWs(id) && products[id].moq) || 1;
+      if (sum.n < moq) for (const el of sum.els) flag(el, T('rfq.err.moq', { product: products[id].name, qty: units(D.lang, unitOf(id), moq) }));
     }
     const buyer = { name: f.name.value.trim(), company: f.company.value.trim(), email: f.email.value.trim(), phone: f.phone.value.trim() };
     if (!buyer.name) flag(f.name, T('rfq.err.required'));
@@ -325,7 +340,7 @@ async function quotePage(app) {
   const cur = Q.currency;
   const money = (minor) => formatMoney(minor, cur, D.locale);
   const tot = quoteTotals(Q, cur);
-  const today = localToday();
+  const today = utcToday();
   const pct = (() => { try { return new Intl.NumberFormat(D.lang).format(Q.deposit); } catch { return String(Q.deposit); } })();
   const partName = (part, tr = T) => tr(`quote.part.${part}`, { pct });
   const link = location.origin + D.self;
@@ -336,7 +351,8 @@ async function quotePage(app) {
   // Payments made from this browser that the seller has not recorded yet.
   const local = store.get('nb-quote-paid', {});
   const mine = (local && local[Q.id]) || {};
-  const remember = (part) => { mine[part] = today; store.set('nb-quote-paid', { ...store.get('nb-quote-paid', {}), [Q.id]: mine }); };
+  // The buyer's own calendar day, only shown back to them ("You paid … on").
+  const remember = (part) => { mine[part] = localToday(); store.set('nb-quote-paid', { ...store.get('nb-quote-paid', {}), [Q.id]: mine }); };
 
   // Back from Stripe or PayPal: confirm the payment with the shop's API.
   const back = params.get('session_id') ? 'stripe' : params.get('pp') && params.get('token') ? 'paypal' : params.has('canceled') ? 'canceled' : '';
@@ -371,12 +387,16 @@ async function quotePage(app) {
     paidNote.hidden = false;
   }
   const expired = $('[data-expired]', app);
-  const anyPaid = Q.paid && (Q.paid.deposit || Q.paid.balance || Q.paid.full);
+  const paid = Q.paid || {};
+  const anyPaid = paid.deposit || paid.balance || paid.full;
   if (expired) expired.hidden = !(!anyPaid && Q.validUntil && today > Q.validUntil && ['sent', 'accepted', 'deposit', 'production', 'ready', 'shipped'].includes(Q.status));
+  // The same rules as the build (src/pages/wholesale.js): nothing is due once
+  // the quote is paid in full, delivered or canceled, or when a part is 0.
+  const closed = !!(paid.full || paid.balance || (isSplit(Q) && paid.deposit && tot.balance === 0)) || ['delivered', 'canceled'].includes(Q.status);
   for (const li of $$('[data-part]', app)) {
     const part = li.dataset.part;
-    if (Q.paid && Q.paid[part]) continue;
-    const text = due.includes(part) ? T('quote.dueNow') : part === 'balance' ? T('quote.dueLater') : '';
+    if (paid[part]) continue;
+    const text = closed || !(partAmount(tot, part) > 0) ? '' : due.includes(part) ? T('quote.dueNow') : part === 'balance' ? T('quote.dueLater') : '';
     const el = $('[data-part-state]', li);
     if (el.textContent !== text) el.textContent = text;
   }
@@ -421,8 +441,10 @@ async function quotePage(app) {
 
   const cfg = await getJSONW('/api/config').then((r) => (r.ok ? r.body : {})).catch(() => ({}));
   btnStripe.hidden = !(cfg.stripe && cfg.stripe.ready);
-  btnPaypal.hidden = !(cfg.paypal && cfg.paypal.ready);
-  $('[data-test]', pay).hidden = !((cfg.stripe && cfg.stripe.ready && cfg.stripe.test) || (cfg.paypal && cfg.paypal.ready && cfg.paypal.sandbox));
+  // PayPal depends on the quote's currency, which can differ from the shop's.
+  const paypalOn = !!(cfg.paypal && cfg.paypal.on && paypalSupports(cur));
+  btnPaypal.hidden = !paypalOn;
+  $('[data-test]', pay).hidden = !((cfg.stripe && cfg.stripe.ready && cfg.stripe.test) || (paypalOn && cfg.paypal.sandbox));
   $('[data-secure]', pay).hidden = btnStripe.hidden && btnPaypal.hidden;
 
   const errorText = (code) => {

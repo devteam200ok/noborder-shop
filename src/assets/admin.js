@@ -469,6 +469,7 @@ const VIEWS = [
 let topEl;
 let mainEl;
 let sideEl;
+let hashBound = false;
 function startMain() {
   app.className = '';
   app.removeAttribute('aria-busy');
@@ -486,11 +487,14 @@ function startMain() {
   renderMain();
   loadConfig();
   checkLatest();
-  window.addEventListener('hashchange', () => {
-    const v = location.hash.slice(1);
-    if (v.startsWith('rfq=')) { openRfq(v.slice(4)); renderSide(side); renderMain(); return; }
-    if (VIEWS.some((x) => x[0] === v)) { S.view = v; S.editing = null; S.editingQuote = null; renderSide(side); renderMain(); }
-  });
+  // startMain() runs again after a language change: listen only once.
+  if (!hashBound) { hashBound = true; window.addEventListener('hashchange', onHash); }
+}
+function onHash() {
+  if (!S.ready || !mainEl) return;
+  const v = location.hash.slice(1);
+  if (v.startsWith('rfq=')) { openRfq(v.slice(4)); renderSide(sideEl); renderMain(); return; }
+  if (VIEWS.some((x) => x[0] === v)) { S.view = v; S.editing = null; S.editingQuote = null; renderSide(sideEl); renderMain(); }
 }
 // Quotes appear in the menu when wholesale is on or a quote exists.
 const showQuotes = () => !!(S.settings.wholesale && S.settings.wholesale.enabled) || S.quotes.some((q) => !q.deleted) || S.view === 'quotes';
@@ -736,14 +740,21 @@ function periodInput(pair, set, per) {
   return h('div', { class: 'row nowrap' }, h('div', { class: 'grow' }, numIn), unitIn);
 }
 
-// Volume prices that the build would refuse: checked on Done and before publishing.
+const maxText = () => { try { return new Intl.NumberFormat(S.uiLang).format(MAX_RFQ_QTY); } catch { return String(MAX_RFQ_QTY); } };
+
+// What the build would refuse in a product (the same checks as src/lib/data.js,
+// from src/shared/order.js): checked on Done and before publishing.
 function productProblem(p) {
+  const name = getL(p.data.name, defLang(), true) || p.id;
+  if (!priceOk(p.data.price)) return `${name}: ${t('admin.p.priceBad')}`;
   const w = p.data.wholesale;
   if (!w) return '';
   const tiers = Array.isArray(w.tiers) ? w.tiers : [];
-  const ok = tiers.every((x) => x.min !== '' && Number.isInteger(Number(x.min)) && Number(x.min) >= 2 && x.price !== '' && x.price != null && Number(x.price) >= 0)
-    && new Set(tiers.map((x) => Number(x.min))).size === tiers.length;
-  return ok ? '' : `${getL(p.data.name, defLang(), true) || p.id}: ${t('admin.ws.tierBad')}`;
+  const ok = tiers.every((x) => tierMinOk(x.min) && amountOk(x.price)) && new Set(tiers.map((x) => Number(x.min))).size === tiers.length;
+  if (ok) return '';
+  // A quantity over the limit gets its own message; everything else the general one.
+  const tooBig = tiers.some((x) => Number.isInteger(Number(x.min)) && Number(x.min) > MAX_RFQ_QTY);
+  return `${name}: ${tooBig ? t('admin.ws.tierMax', { max: maxText() }) : t('admin.ws.tierBad')}`;
 }
 
 function wholesaleFields(d, mark, path, cur) {
@@ -753,7 +764,7 @@ function wholesaleFields(d, mark, path, cur) {
   return h('div', {},
     h('div', { class: 'cols cols3' },
       field(t('admin.ws.unit'), selectIn(UNITS.map((u) => [u, unitWord(u)]), UNITS.includes(w.unit) ? w.unit : 'piece', (v) => { w.unit = v; mark(); })),
-      field(t('admin.ws.moq'), textIn(w.moq ?? '', (v) => { if (v === '') delete w.moq; else w.moq = Math.max(1, Math.trunc(Number(v)) || 1); mark(); }, { type: 'number', min: 1, step: 1, inputmode: 'numeric' }), t('admin.ws.moqHelp')),
+      field(t('admin.ws.moq'), textIn(w.moq ?? '', (v) => { if (v === '') delete w.moq; else w.moq = Math.min(MAX_RFQ_QTY, Math.max(1, Math.trunc(Number(v)) || 1)); mark(); }, { type: 'number', min: 1, step: 1, inputmode: 'numeric' }), t('admin.ws.moqHelp')),
       field(t('admin.ws.sample', { cur }), textIn(w.sample ?? '', (v) => { if (v === '') delete w.sample; else w.sample = Math.max(0, Number(v) || 0); mark(); }, { type: 'number', min: 0, step: 'any', inputmode: 'decimal' }), t('admin.ws.sampleHelp'))),
     h('h3', { class: 'sub-h' }, t('admin.ws.tiers')),
     h('p', { class: 'help' }, t('admin.ws.tiersHelp')),
@@ -1131,9 +1142,10 @@ V.translate = () => {
 };
 
 // ---------------------------------------------------------------- wholesale quotes
-// A quote is a file, shop/quotes/<id>.json; its random id is the secret part
-// of the quote link. Quote files may sit in a public repository, so they hold
-// only the buyer's name, company and country, never an email, phone or address.
+// A quote is a file, shop/quotes/<id>.json; its random id is part of the
+// quote link. In a public repository anyone can list the quote files, so they
+// hold only the buyer's name, company and country, never an email, phone or
+// address, and the admin advises a private repository.
 const isoToday = () => new Date().toISOString().slice(0, 10);
 const addDays = (day, n) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 const copyText = (v) => (v && typeof v === 'object' ? { ...v } : v || '');
@@ -1151,10 +1163,12 @@ function selectIn(options, value, onChange, attrs = {}) {
 }
 const numVal = (v) => (v === '' || v == null ? 0 : Number(v));
 
-// The price for a quantity: the product's volume price (or normal price) plus the chosen options.
-function productPrice(d, qty, opt = []) {
+// The unit price of a product line: the volume price for tierQty (the
+// product's quantity over all its lines, as in the cart) or the normal price,
+// plus the chosen options.
+function productPrice(d, tierQty, opt = []) {
   const w = d.wholesale;
-  const tier = w ? tierFor((w.tiers || []).map((x) => ({ min: Number(x.min), price: Number(x.price) })), qty) : null;
+  const tier = w ? tierFor((w.tiers || []).map((x) => ({ min: Number(x.min), price: Number(x.price) })), tierQty) : null;
   let price = Number(tier ? tier.price : d.price) || 0;
   (d.options || []).forEach((o, i) => { const v = (o.values || [])[opt[i]]; if (v) price += Number(v.price) || 0; });
   return Math.round(price * 1e4) / 1e4;
@@ -1167,9 +1181,9 @@ function optionsText(d, opt = []) {
 }
 // The options chosen for a quote line (not saved; the line keeps their names).
 const ITEM_OPT = new WeakMap();
-function itemFromProduct(p, qty, opt = []) {
+function itemFromProduct(p, qty, opt = [], tierQty = qty) {
   const w = p.data.wholesale;
-  const it = { product: p.id, name: copyText(p.data.name), options: optionsText(p.data, opt), qty, unit: w && UNITS.includes(w.unit) ? w.unit : 'piece', price: productPrice(p.data, qty, opt), hs: '' };
+  const it = { product: p.id, name: copyText(p.data.name), options: optionsText(p.data, opt), qty, unit: w && UNITS.includes(w.unit) ? w.unit : 'piece', price: productPrice(p.data, tierQty, opt), hs: '' };
   ITEM_OPT.set(it, opt);
   return it;
 }
@@ -1214,11 +1228,14 @@ function openRfq(code) {
   const items = [];
   const samples = [];
   let leadTime = null;
-  for (const it of Array.isArray(r.items) ? r.items.slice(0, MAX_RFQ_ROWS) : []) {
-    const p = find(it && it.id);
-    if (!p) continue;
-    const qty = Math.min(MAX_RFQ_QTY, Math.max(1, Math.trunc(Number(it.qty)) || 1));
-    items.push(itemFromProduct(p, qty, Array.isArray(it.opt) ? it.opt.map(Number) : []));
+  const rows = (Array.isArray(r.items) ? r.items.slice(0, MAX_RFQ_ROWS) : [])
+    .map((it) => ({ p: find(it && it.id), qty: Math.min(MAX_RFQ_QTY, Math.max(1, Math.trunc(Number(it && it.qty)) || 1)), opt: Array.isArray(it && it.opt) ? it.opt.map(Number) : [] }))
+    .filter((x) => x.p);
+  // Volume prices count a product over all its lines (6 green + 6 blue reach "from 10").
+  const perProduct = new Map();
+  for (const x of rows) perProduct.set(x.p.id, (perProduct.get(x.p.id) || 0) + x.qty);
+  for (const { p, qty, opt } of rows) {
+    items.push(itemFromProduct(p, qty, opt, perProduct.get(p.id)));
     const w = p.data.wholesale;
     if (w && Array.isArray(w.leadTime) && !leadTime) leadTime = [Number(w.leadTime[0]), w.leadTime[1]];
     if (r.sample && w && w.sample != null && w.sample !== '' && !samples.some((x) => x.product === p.id)) samples.push({ product: p.id, name: copyText(p.data.name), qty: 1, price: Number(w.sample) || 0 });
@@ -1246,11 +1263,15 @@ function openRfq(code) {
   toast(t('admin.quote.fromRequest', { ref: S.rfqNotes[q.id].ref || q.data.ref }));
 }
 
-// Problems that would stop the build; checked before publishing.
+// Problems that would stop the build (the same checks as src/lib/data.js,
+// from src/shared/order.js); checked on Done and before publishing.
 function quoteProblem(q) {
   const d = q.data;
-  const bad = [...(d.items || []), ...(d.samples || [])].some((it) => !(getL(it.name, defLang(), true) || it.product) || !(Number.isInteger(Number(it.qty)) && Number(it.qty) >= 1) || !(Number(it.price) >= 0) || it.price === '');
-  return bad ? t('admin.quote.problem', { ref: d.ref }) : '';
+  const lines = [...(d.items || []), ...(d.samples || [])];
+  if (lines.some((it) => Number.isInteger(Number(it.qty)) && Number(it.qty) > MAX_RFQ_QTY)) return t('admin.quote.qtyMax', { ref: d.ref, max: maxText() });
+  if (lines.some((it) => !(getL(it.name, defLang(), true) || it.product) || !quoteQtyOk(it.qty) || !amountOk(it.price))) return t('admin.quote.problem', { ref: d.ref });
+  if (!optionalAmountOk(d.discount) || !optionalAmountOk(d.shipping && d.shipping.price)) return t('admin.quote.amountBad', { ref: d.ref });
+  return '';
 }
 // Empty optional values are left out of the file.
 function cleanQuote(d) {
@@ -1349,20 +1370,28 @@ function quoteEditor(q) {
     return h('div', { class: 'stack-sm' }, fields, tr);
   }
 
-  const qty = (it, kind) => textIn(it.qty ?? 1, (v, el) => {
-    const old = it.qty;
-    it.qty = Math.max(0, Math.trunc(Number(v)) || 0);
-    // A product line follows the volume price while the price was not typed by hand.
-    const p = kind === 'items' && products.find((x) => x.id === it.product);
-    const opt = ITEM_OPT.get(it) || [];
-    if (p && Number(it.price) === productPrice(p.data, old, opt)) {
-      it.price = productPrice(p.data, it.qty, opt);
-      const priceEl = el.closest('.subcard').querySelector('[data-price]');
-      if (priceEl) priceEl.value = String(it.price);
+  // Product lines follow the volume price while their price was not typed by
+  // hand. Like the cart, the volume price counts a product over all its lines.
+  const priceEls = new Map();
+  const productQty = (id) => d.items.reduce((sum, x) => sum + (x.product === id ? Math.max(0, Math.trunc(Number(x.qty)) || 0) : 0), 0);
+  function retier(p, change) {
+    const follow = d.items.filter((x) => x.product === p.id && Number(x.price) === productPrice(p.data, productQty(p.id), ITEM_OPT.get(x) || []));
+    change();
+    const total = productQty(p.id);
+    for (const x of follow) {
+      if (!d.items.includes(x) || x.product !== p.id) continue;
+      x.price = productPrice(p.data, total, ITEM_OPT.get(x) || []);
+      const el = priceEls.get(x);
+      if (el) el.value = String(x.price);
     }
+  }
+  const qty = (it, kind) => textIn(it.qty ?? 1, (v) => {
+    const set = () => { it.qty = Math.max(0, Math.trunc(Number(v)) || 0); };
+    const p = kind === 'items' && products.find((x) => x.id === it.product);
+    if (p) retier(p, set); else set();
     mark(); updateTotals();
   }, { type: 'number', min: 1, step: 1, inputmode: 'numeric' });
-  const price = (it) => { const el = textIn(it.price ?? 0, (v) => { it.price = v === '' ? '' : Number(v); mark(); updateTotals(); }, { type: 'number', min: 0, step: 'any', inputmode: 'decimal' }); el.dataset.price = '1'; return el; };
+  const price = (it) => { const el = textIn(it.price ?? 0, (v) => { it.price = v === '' ? '' : Number(v); mark(); updateTotals(); }, { type: 'number', min: 0, step: 'any', inputmode: 'decimal' }); el.dataset.price = '1'; priceEls.set(it, el); return el; };
 
   const itemCard = (it, i, list, kind) => {
     const p = products.find((x) => x.id === it.product);
@@ -1370,15 +1399,23 @@ function quoteEditor(q) {
     lineEls.set(it, line);
     const pick = selectIn(prodOpts, it.product || '', (v) => {
       const np = products.find((x) => x.id === v);
-      if (np) {
-        const fresh = kind === 'items' ? itemFromProduct(np, Number(it.qty) || (np.data.wholesale && Number(np.data.wholesale.moq)) || 1) : { product: np.id, name: copyText(np.data.name), qty: Number(it.qty) || 1, price: Number(np.data.wholesale && np.data.wholesale.sample) || Number(np.data.price) || 0 };
-        Object.assign(it, fresh, kind === 'items' ? { hs: it.hs || '' } : {});
-      } else it.product = '';
+      const was = kind === 'items' && products.find((x) => x.id === it.product);
+      const change = () => {
+        if (np && kind === 'items') {
+          const n2 = Number(it.qty) || (np.data.wholesale && Number(np.data.wholesale.moq)) || 1;
+          Object.assign(it, itemFromProduct(np, n2, [], productQty(np.id) + n2), { hs: it.hs || '' });
+        } else if (np) Object.assign(it, { product: np.id, name: copyText(np.data.name), qty: Number(it.qty) || 1, price: Number(np.data.wholesale && np.data.wholesale.sample) || Number(np.data.price) || 0 });
+        else it.product = '';
+      };
+      // The lines of the product it was and of the product it becomes change their total.
+      if (was) retier(was, () => (np && kind === 'items' ? retier(np, change) : change()));
+      else if (np && kind === 'items') retier(np, change);
+      else change();
       mark(); renderMain();
     }, { 'aria-label': t('admin.quote.product') });
     return h('div', { class: 'subcard' },
       h('div', { class: 'row' }, h('div', { class: 'grow' }, field(t('admin.quote.product'), pick)),
-        h('button', { type: 'button', class: 'btn btn-sm btn-icon btn-ghost btn-danger', 'aria-label': t('admin.remove'), onclick: () => { list.splice(i, 1); mark(); renderMain(); } }, icon('trash', 'i sm'))),
+        h('button', { type: 'button', class: 'btn btn-sm btn-icon btn-ghost btn-danger', 'aria-label': t('admin.remove'), onclick: () => { const drop = () => list.splice(i, 1); if (p && kind === 'items') retier(p, drop); else drop(); mark(); renderMain(); } }, icon('trash', 'i sm'))),
       p ? h('p', { class: 'help' }, getL(it.name, def, true)) : bilingual(t('admin.quote.name'), it, 'name', { max: 200 }),
       kind === 'items' ? bilingual(t('admin.quote.options'), it, 'options', { max: 200, placeholder: t('admin.quote.optionsHint') }) : null,
       h('div', { class: 'mini' },
