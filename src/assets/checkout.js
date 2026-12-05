@@ -1,14 +1,17 @@
 // Cart, checkout and order result pages. The build puts src/shared/order.js
-// (priceOrder, formatMoney, ...) in front of this file, so the browser and
-// the Worker calculate totals with the same code.
+// (priceOrder, formatMoney, COUNTRIES, ...) in front of this file, so the
+// browser and the Worker calculate totals with the same code.
 
 const NBX = window.NB;
 const { D, T, $, $$, store, cart, toast, copy } = NBX;
 
-const COUNTRIES = 'AD AE AF AG AI AL AM AO AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GT GU GW GY HK HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG US UY UZ VA VC VE VG VI VN VU WF WS XK YE YT ZA ZM ZW'.split(' ');
-
 const money = (minor, locale = D.locale) => formatMoney(minor, D.currency, locale);
-const regionNames = (lang) => { try { return new Intl.DisplayNames([lang], { type: 'region' }); } catch { return { of: (c) => c }; } };
+// Country names come from the page (written at build time) when it has them.
+const regionNames = (lang) => {
+  const shipped = D.regions && D.regions[lang];
+  if (shipped) return { of: (c) => shipped[c] || c };
+  try { return new Intl.DisplayNames([lang], { type: 'region' }); } catch { return { of: (c) => c }; }
+};
 
 async function getJSON(url, opts) {
   const res = await fetch(url, opts);
@@ -84,7 +87,11 @@ async function cartPage(app) {
     if (!Array.isArray(it.opt) || it.opt.length !== p.options.length) return false;
     return it.opt.every((v, i) => p.options[i].values[v] && !p.options[i].values[v].soldOut);
   });
-  if (items.length !== before) { cart.save(items); $('[data-removed]').hidden = false; }
+  let clamped = false;
+  for (const it of items) { const max = maxQty(shop.products[it.id]); if (it.qty > max) { it.qty = max; clamped = true; } }
+  if (items.length !== before || clamped) cart.save(items);
+  if (items.length !== before) $('[data-removed]').hidden = false;
+  const unitWords = data.units || {};
 
   // Country list: every country if a zone covers "*", otherwise the listed ones.
   const zones = shop.shipping.zones || [];
@@ -127,14 +134,22 @@ async function cartPage(app) {
       if (p.image) img.src = p.image; else img.remove();
       $('[data-l-name]', li).textContent = p.name;
       $('[data-l-opt]', li).textContent = lineName(l).optText;
+      // Volume price reached: "Volume price from 10 pieces: $32.00 each"
+      const tier = $('[data-l-tier]', li);
+      if (l.tier) {
+        tier.textContent = T('cart.volume', { qty: unitText(unitWords, D.lang, p.unit || 'piece', l.tier), price: money(l.unit) });
+        tier.hidden = false;
+      }
       const qty = $('[data-l-qty]', li);
+      const max = maxQty(p);
+      qty.max = String(max);
       qty.value = String(l.qty);
       $('[data-l-total]', li).textContent = money(l.total);
       const setQty = (n) => {
         const all = cart.items();
         const it = all.find((x) => x.id === l.id && JSON.stringify(x.opt) === JSON.stringify(l.opt));
         if (!it) return;
-        it.qty = Math.max(1, Math.min(99, n));
+        it.qty = Math.max(1, Math.min(max, n));
         cart.save(all);
         render();
       };

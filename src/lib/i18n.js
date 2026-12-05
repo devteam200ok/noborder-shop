@@ -1,6 +1,8 @@
 // Language packs live in /locales/<code>.json: a flat object of "key": "text"
 // plus "_meta" (names, text direction and the locale codes used by Stripe,
-// PayPal and the translator). English is the fallback for missing keys.
+// PayPal and the translator) and "_units" (wholesale units with their plural
+// forms, for example "{n} piece" / "{n} pieces"). English is the fallback for
+// missing keys.
 
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -57,6 +59,19 @@ export function pick(value, lang, fallback) {
   if (fallback && value[fallback]) return String(value[fallback]);
   for (const v of Object.values(value)) if (v) return String(v);
   return '';
+}
+
+// The "_units" of the packs, { <code>: { piece: { name, one, other } } }, for
+// unitText() in src/shared/order.js. only: limit to these units and languages.
+export function unitTable(packs, { units, langs } = {}) {
+  const out = {};
+  for (const p of Object.values(packs)) {
+    if (langs && !langs.includes(p.code)) continue;
+    const all = p.strings._units && typeof p.strings._units === 'object' ? p.strings._units : null;
+    if (!all) continue;
+    out[p.code] = units ? Object.fromEntries(units.filter((u) => all[u]).map((u) => [u, all[u]])) : all;
+  }
+  return out;
 }
 
 // True when the owner wrote this text in the language (not a fallback).

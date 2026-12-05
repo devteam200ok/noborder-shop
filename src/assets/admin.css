@@ -148,3 +148,23 @@ code, .code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monosp
 .badge { white-space: nowrap; }
 .img .row { flex-wrap: nowrap; }
 .img .btn-sm.btn-icon { width: 30px; min-height: 30px; }
+
+/* Wholesale and quotes */
+.sub-h { margin: 18px 0 8px; font-size: 1rem; }
+.stack-sm .fld { margin-bottom: 10px; }
+.stack-sm > .btn { margin-bottom: 12px; }
+.mini { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 10px; }
+@media (min-width: 640px) { .mini { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.row.nowrap { flex-wrap: nowrap; }
+.row.nowrap > select { width: auto; flex: none; }
+.box3 { gap: 4px; }
+.box3 input { min-width: 0; padding-inline: 6px; }
+.pre { white-space: pre-wrap; }
+.line-total { margin: 0; text-align: end; font-weight: 600; color: var(--ink); }
+.sum { margin: 0; display: grid; gap: 6px; max-width: 420px; }
+.sum div { display: flex; justify-content: space-between; gap: 12px; }
+.sum dt { color: var(--muted); }
+.sum dd { margin: 0; font-weight: 600; white-space: nowrap; }
+.sum .sum-total { padding-top: 6px; border-top: 1px solid var(--line); font-size: 1.05rem; }
+.sum .sum-total dt { color: var(--ink); font-weight: 700; }
+.note .i { vertical-align: -.15em; }

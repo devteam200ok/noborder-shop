@@ -15,6 +15,28 @@ const PAYPAL_ZERO = ['HUF', 'JPY', 'TWD'];
 
 export const MAX_LINES = 50;
 export const MAX_QTY = 99;
+// Products with a wholesale block can be bought in larger quantities.
+export const MAX_QTY_WHOLESALE = 9999;
+export const maxQty = (p) => (p && p.wholesale ? MAX_QTY_WHOLESALE : MAX_QTY);
+
+// Wholesale vocabulary (the same lists as NoBorder Talk).
+export const UNITS = ['piece', 'set', 'pair', 'dozen', 'box', 'carton', 'bag', 'roll', 'sheet', 'kilogram', 'meter'];
+export const CUSTOM = ['color', 'logo', 'size', 'packaging', 'label'];
+export const PERIODS = ['day', 'week', 'month'];
+export const INCOTERMS = ['EXW', 'FOB', 'CIF', 'DAP', 'DDP'];
+export const SHIP_METHODS = ['air', 'sea', 'express', 'post', 'truck'];
+export const QUOTE_STATUS = ['draft', 'sent', 'accepted', 'deposit', 'production', 'ready', 'shipped', 'delivered', 'canceled'];
+export const QUOTE_PARTS = ['deposit', 'balance', 'full'];
+export const MAX_RFQ_ROWS = 20;
+export const MAX_RFQ_QTY = 999999;
+
+export const COUNTRIES = 'AD AE AF AG AI AL AM AO AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GT GU GW GY HK HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG US UY UZ VA VC VE VG VI VN VU WF WS XK YE YT ZA ZM ZW'.split(' ');
+
+// Known mistakes in the Unicode CLDR data that browsers and Node.js use:
+// Yoruba has the names of South and North Korea swapped ("Ariwa" = north,
+// "Guusu" = south) and shortens day and week to "ọj" and "ọṣ".
+export const REGION_FIX = { yo: { KR: 'Guusu Kọria', KP: 'Ariwa Kọria' } };
+export const DURATION_FIX = { yo: { day: 'ọjọ́ {n}', week: 'ọ̀sẹ̀ {n}', month: 'oṣù {n}' } };
 
 export function exponent(currency) {
   const c = String(currency).toUpperCase();
@@ -78,12 +100,25 @@ export function findZone(zones, country) {
   return zones.findIndex((z) => (z.countries || []).includes('*'));
 }
 
-// shop: { currency, products: { id: { price, options, soldOut, ship } }, shipping }
+// The volume price for a quantity: the tier with the highest "min" that the
+// quantity reaches, or null below the first tier.
+export function tierFor(tiers, qty) {
+  let best = null;
+  for (const t of Array.isArray(tiers) ? tiers : []) {
+    if (t && Number(t.min) <= qty && (!best || Number(t.min) > Number(best.min))) best = t;
+  }
+  return best;
+}
+
+// shop: { currency, products: { id: { price, options, soldOut, ship, wholesale, tiers, cart } }, shipping }
 // items: [{ id, qty, opt: [valueIndex, ...] }]
 // where: { country, pickup }
+// Volume prices (tiers) count the quantity of a product across all its lines,
+// so 6 green and 6 blue hammocks reach the "10 or more" price together.
 export function priceOrder(shop, items, where = {}) {
   const currency = shop.currency;
   const lines = [];
+  const adds = [];
   const errors = [];
   const list = Array.isArray(items) ? items.slice(0, MAX_LINES) : [];
 
@@ -93,21 +128,36 @@ export function priceOrder(shop, items, where = {}) {
     if (!p) { errors.push({ code: 'gone', id }); continue; }
     if (p.soldOut) { errors.push({ code: 'soldout', id }); continue; }
     const qty = Math.trunc(Number(it.qty));
-    if (!(qty >= 1 && qty <= MAX_QTY)) { errors.push({ code: 'qty', id }); continue; }
+    if (!(qty >= 1 && qty <= maxQty(p))) { errors.push({ code: 'qty', id }); continue; }
     const options = Array.isArray(p.options) ? p.options : [];
     const sel = Array.isArray(it.opt) ? it.opt.map((n) => Math.trunc(Number(n))) : [];
     if (sel.length !== options.length) { errors.push({ code: 'options', id }); continue; }
-    let unit = toMinor(p.price, currency);
-    let ok = Number.isFinite(unit);
+    const base = toMinor(p.price, currency);
+    let add = 0;
+    let ok = Number.isFinite(base);
     options.forEach((o, i) => {
       const v = Array.isArray(o.values) ? o.values[sel[i]] : null;
       if (!v || v.soldOut) { ok = false; return; }
-      const add = toMinor(v.price || 0, currency);
-      if (!Number.isFinite(add)) ok = false; else unit += add;
+      const a = toMinor(v.price || 0, currency);
+      if (!Number.isFinite(a)) ok = false; else add += a;
     });
     if (!ok) { errors.push({ code: 'options', id }); continue; }
-    lines.push({ id, opt: sel, qty, unit, total: unit * qty, ship: p.ship !== false });
+    lines.push({ id, opt: sel, qty, unit: base + add, total: (base + add) * qty, ship: p.ship !== false });
+    adds.push(add);
   }
+
+  const totalQty = new Map();
+  for (const l of lines) totalQty.set(l.id, (totalQty.get(l.id) || 0) + l.qty);
+  lines.forEach((l, i) => {
+    const p = shop.products[l.id];
+    if (p.cart === false || !Array.isArray(p.tiers) || !p.tiers.length) return;
+    const tier = tierFor(p.tiers, totalQty.get(l.id));
+    const base = tier ? toMinor(tier.price, currency) : NaN;
+    if (!Number.isFinite(base)) return;
+    l.unit = base + adds[i];
+    l.total = l.unit * l.qty;
+    l.tier = Number(tier.min);
+  });
 
   const subtotal = lines.reduce((s, l) => s + l.total, 0);
   const cfg = shop.shipping || {};
@@ -141,4 +191,112 @@ export function orderRef(date = new Date()) {
   const bytes = new Uint8Array(4);
   crypto.getRandomValues(bytes);
   return `${d}-${Array.from(bytes, (b) => abc[b % abc.length]).join('')}`;
+}
+
+// ---------------------------------------------------------------- wholesale quotes
+// A quote file (shop/quotes/<id>.json) holds prices in the shop currency as
+// the seller typed them. Totals are always calculated here, by the build for
+// the quote page and by the Worker before a payment, in integer minor units.
+
+// Unguessable quote id: 12 characters a-z 0-9 from crypto random numbers.
+export function quoteId() {
+  const abc = 'abcdefghijklmnopqrstuvwxyz0123456789';
+  const out = [];
+  const b = new Uint8Array(16);
+  while (out.length < 12) {
+    crypto.getRandomValues(b);
+    for (const x of b) if (x < 252 && out.length < 12) out.push(abc[x % 36]); // 252 = 7 × 36, no bias
+  }
+  return out.join('');
+}
+
+// A quote line in minor units. Wholesale unit prices may have up to four more
+// decimals than the currency (0.035 USD a piece); the line total is rounded once.
+export function lineMinor(price, qty, currency) {
+  const p = Number(price);
+  const q = Number(qty);
+  if (!Number.isFinite(p) || p < 0 || !Number.isInteger(q) || q < 0) return NaN;
+  const scaled = Math.round(p * 10 ** (exponent(currency) + 4));
+  return Math.round((scaled * q) / 1e4);
+}
+
+// { items, samples, subtotal, discount, shipping, total, deposit, balance }
+// "deposit" is the deposit percentage of the total; 0 or 100 means one payment.
+// A deposit that was received keeps its amount ("depositAmount", recorded by
+// the admin), so if the quote changes later the balance is the new total
+// minus what was really paid. Bad numbers give NaN: a broken quote can never be paid.
+export function quoteTotals(q, currency) {
+  const sum = (list) => (Array.isArray(list) ? list : []).reduce((s, it) => s + lineMinor(it && it.price, it && it.qty, currency), 0);
+  const items = sum(q.items);
+  const samples = sum(q.samples);
+  const subtotal = items + samples;
+  const discount = Math.min(toMinor(q.discount || 0, currency), subtotal);
+  const shipping = toMinor((q.shipping && q.shipping.price) || 0, currency);
+  const total = subtotal - discount + shipping;
+  const pct = Number(q.deposit) || 0;
+  const split = pct > 0 && pct < 100;
+  const fixed = split && q.depositAmount != null && q.depositAmount !== '' ? toMinor(q.depositAmount, currency) : null;
+  const deposit = !split ? 0 : fixed !== null ? fixed : Math.round((total * pct) / 100);
+  return { items, samples, subtotal, discount, shipping, total, deposit, balance: Math.max(0, total - deposit) };
+}
+
+export const isSplit = (q) => { const pct = Number(q && q.deposit) || 0; return pct > 0 && pct < 100; };
+
+// Which parts of a quote can be paid now: "deposit", "balance" and/or "full".
+// today is "YYYY-MM-DD"; validUntil is the last day the quote can be accepted.
+export function quoteDue(q, today = new Date().toISOString().slice(0, 10)) {
+  if (!q || !['sent', 'accepted', 'deposit', 'production', 'ready', 'shipped'].includes(q.status)) return [];
+  const paid = q.paid || {};
+  const anyPaid = !!(paid.deposit || paid.balance || paid.full);
+  if (paid.full) return [];
+  if (!anyPaid && q.validUntil && today > q.validUntil) return [];
+  if (!isSplit(q)) return anyPaid ? [] : ['full'];
+  if (!paid.deposit) return paid.balance ? [] : ['deposit', 'full'];
+  return paid.balance ? [] : ['balance'];
+}
+
+// A real calendar day as "YYYY-MM-DD" (2026-02-31 is not one).
+export function isDay(v) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(v || ''))) return false;
+  const t = Date.parse(`${v}T00:00:00Z`);
+  return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === v;
+}
+
+// Amount of one part in minor units.
+export function partAmount(totals, part) {
+  return part === 'deposit' ? totals.deposit : part === 'balance' ? totals.balance : part === 'full' ? totals.total : NaN;
+}
+
+// "20 pieces" with the plural rules of the language. table is
+// { <lang>: { piece: { name, one, other, … } } } from the "_units" of the
+// language packs; a language without the unit falls back to English.
+export function unitText(table, lang, unit, n) {
+  const forms = (code) => { const u = table && table[code] && table[code][unit]; return u && typeof u === 'object' ? u : null; };
+  let code = lang;
+  let f = forms(lang);
+  if (!f) { code = 'en'; f = forms('en'); }
+  const num = Number(n);
+  let shown = String(n);
+  let cat = 'other';
+  try { shown = new Intl.NumberFormat(code).format(num); } catch { /* keep the digits */ }
+  try { cat = new Intl.PluralRules(code).select(num); } catch { /* old browser */ }
+  const tpl = f && (f[cat] || f.other);
+  return tpl ? tpl.replace('{n}', shown) : `${shown} ${unit}`;
+}
+
+export function unitName(table, lang, unit) {
+  const f = (table && table[lang] && table[lang][unit]) || (table && table.en && table.en[unit]);
+  return (f && f.name) || unit;
+}
+
+// Text <-> base64url, for links such as /admin/#rfq=…
+export function toBase64Url(text) {
+  let bin = '';
+  for (const b of new TextEncoder().encode(text)) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+export function fromBase64Url(s) {
+  const b64 = String(s).replace(/-/g, '+').replace(/_/g, '/');
+  const bin = atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4));
+  return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
 }

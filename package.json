@@ -1,6 +1,6 @@
 {
   "name": "noborder-shop",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "description": "A free, open-source online shop that runs on Cloudflare's free plan. 50+ languages, Stripe, PayPal, bank transfer and chat orders. No database: your shop is a folder of files.",
   "license": "MIT",
   "type": "module",

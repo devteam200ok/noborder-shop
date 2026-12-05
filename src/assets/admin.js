@@ -108,6 +108,9 @@ const S = {
   shas: {},
   settings: null,
   products: [],
+  quotes: [],
+  editingQuote: null,
+  rfqNotes: {},
   uploads: {},
   previews: {},
   removed: new Set(),
@@ -120,7 +123,7 @@ const S = {
   publishing: false,
   latest: null,
 };
-const isDirty = () => S.dirty.size > 0 || S.products.some((p) => p.deleted && !p.isNew);
+const isDirty = () => S.dirty.size > 0 || S.products.some((p) => p.deleted && !p.isNew) || S.quotes.some((q) => q.deleted && !q.isNew);
 function touch(path) { S.dirty.add(path); renderTop(); }
 window.addEventListener('beforeunload', (e) => { if (isDirty() && !S.demo) { e.preventDefault(); e.returnValue = ''; } });
 
@@ -170,7 +173,7 @@ async function loadFromGitHub() {
   S.tree = new Set(tree.tree.filter((x) => x.type === 'blob').map((x) => x.path));
   S.shas = Object.fromEntries(tree.tree.map((x) => [x.path, x.sha]));
   if (!S.tree.has('shop/settings.json')) { const e = new Error('noshop'); e.code = 'noshop'; throw e; }
-  const files = tree.tree.filter((x) => x.type === 'blob' && (x.path === 'shop/settings.json' || /^shop\/products\/[^/]+\.json$/.test(x.path)));
+  const files = tree.tree.filter((x) => x.type === 'blob' && (x.path === 'shop/settings.json' || /^shop\/(products|quotes)\/[^/]+\.json$/.test(x.path)));
   const texts = {};
   let i = 0;
   async function worker() {
@@ -202,6 +205,11 @@ function useFiles(texts) {
     .map((path) => ({ id: path.slice(14, -5), path, data: parse(path) || {}, isNew: false, deleted: false }))
     .filter((p) => p.data)
     .sort((a, b) => (a.data.order ?? 1000) - (b.data.order ?? 1000));
+  S.quotes = Object.keys(texts)
+    .filter((p) => /^shop\/quotes\/[a-z0-9]{12}\.json$/.test(p))
+    .map((path) => ({ id: path.slice(12, -5), path, data: parse(path), isNew: false, deleted: false }))
+    .filter((q) => q.data && typeof q.data === 'object')
+    .sort((a, b) => String(b.data.created || '').localeCompare(String(a.data.created || '')));
   S.dirty.clear();
   S.uploads = {};
   S.removed.clear();
@@ -449,6 +457,7 @@ function loginError(err) {
 const VIEWS = [
   ['home', 'circleCheck', 'admin.nav.home'],
   ['products', 'package', 'admin.nav.products'],
+  ['quotes', 'file', 'admin.nav.quotes'],
   ['shop', 'store', 'admin.nav.shop'],
   ['payments', 'card', 'admin.nav.payments'],
   ['shipping', 'truck', 'admin.nav.shipping'],
@@ -459,15 +468,19 @@ const VIEWS = [
 ];
 let topEl;
 let mainEl;
+let sideEl;
 function startMain() {
   app.className = '';
   app.removeAttribute('aria-busy');
   topEl = h('header', { class: 'top' });
   mainEl = h('main', { class: 'main', id: 'main' });
   const side = h('nav', { class: 'side', 'aria-label': t('admin.title') });
+  sideEl = side;
   app.replaceChildren(topEl, h('div', { class: 'layout' }, side, mainEl));
   const hash = location.hash.slice(1);
   if (VIEWS.some((v) => v[0] === hash)) S.view = hash;
+  // A link from a quote request notification: /admin/#rfq=…
+  if (hash.startsWith('rfq=')) openRfq(hash.slice(4));
   renderSide(side);
   renderTop();
   renderMain();
@@ -475,34 +488,39 @@ function startMain() {
   checkLatest();
   window.addEventListener('hashchange', () => {
     const v = location.hash.slice(1);
-    if (VIEWS.some((x) => x[0] === v)) { S.view = v; S.editing = null; renderSide(side); renderMain(); }
+    if (v.startsWith('rfq=')) { openRfq(v.slice(4)); renderSide(side); renderMain(); return; }
+    if (VIEWS.some((x) => x[0] === v)) { S.view = v; S.editing = null; S.editingQuote = null; renderSide(side); renderMain(); }
   });
 }
+// Quotes appear in the menu when wholesale is on or a quote exists.
+const showQuotes = () => !!(S.settings.wholesale && S.settings.wholesale.enabled) || S.quotes.some((q) => !q.deleted) || S.view === 'quotes';
 function renderSide(side) {
-  side.replaceChildren(...VIEWS.map(([id, ic, key]) => h('a', { href: `#${id}`, 'aria-current': S.view === id ? 'page' : null }, icon(ic), t(key))));
+  side.replaceChildren(...VIEWS.filter(([id]) => id !== 'quotes' || showQuotes()).map(([id, ic, key]) => h('a', { href: `#${id}`, 'aria-current': S.view === id ? 'page' : null }, icon(ic), t(key))));
 }
 function renderTop() {
   if (!topEl) return;
-  const n = S.dirty.size + S.products.filter((p) => p.deleted && !p.isNew).length;
+  const n = S.dirty.size + S.products.filter((p) => p.deleted && !p.isNew).length + S.quotes.filter((q) => q.deleted && !q.isNew).length;
   const langSel = h('select', { 'aria-label': 'Language', class: 'btn btn-sm' }, META.langs.map((l) => h('option', { value: l.code, selected: l.code === S.uiLang }, l.native)));
   langSel.addEventListener('change', async () => { await loadAdminLang(langSel.value); startMain(); });
-  topEl.replaceChildren(
+  // replaceChildren() would print a null as the text "null", so leave those out.
+  topEl.replaceChildren(...[
     h('a', { class: 'shop grow', href: '/', target: '_blank', rel: 'noopener', title: t('admin.viewShop') }, S.settings.name || META.shop.name, ' ', icon('external', 'i sm')),
     S.demo ? h('span', { class: 'badge amber' }, t('admin.demoMode')) : null,
     h('span', { class: `state hide-sm${n ? ' dirty' : ''}` }, S.publishing ? t('admin.publishing') : n ? t('admin.unsaved', { n }) : S.pending ? t('admin.waitingBuild') : t('admin.allSaved')),
     h('button', { type: 'button', class: 'btn btn-primary', disabled: !n || S.publishing, onclick: publish }, icon('cloudUpload'), h('span', {}, t('admin.publish'))),
     langSel,
-    h('button', { type: 'button', class: 'btn btn-icon', title: t('admin.signOut'), 'aria-label': t('admin.signOut'), onclick: signOut }, icon('logout')));
+    h('button', { type: 'button', class: 'btn btn-icon', title: t('admin.signOut'), 'aria-label': t('admin.signOut'), onclick: signOut }, icon('logout')),
+  ].filter(Boolean));
 }
 function signOut() {
   if (isDirty() && !S.demo && !confirm(t('admin.confirmDiscard'))) return;
   keep.del('nb-admin-token');
-  S.token = ''; S.ready = false; S.demo = false; S.dirty.clear();
+  S.token = ''; S.ready = false; S.demo = false; S.dirty.clear(); S.editing = null; S.editingQuote = null;
   renderLogin();
 }
 function renderMain() {
   if (!mainEl) return;
-  const view = S.editing ? productEditor(S.editing) : (V[S.view] || V.home)();
+  const view = S.editing ? productEditor(S.editing) : S.editingQuote ? quoteEditor(S.editingQuote) : (V[S.view] || V.home)();
   mainEl.replaceChildren(view);
   renderTop();
 }
@@ -577,7 +595,7 @@ V.products = () => {
       return h('li', { class: 'item' },
         img ? h('div', {}, Object.assign(imgEl(img), { className: 'thumb' })) : h('div', { class: 'thumb' }, icon('photo')),
         h('div', { class: 'grow' },
-          h('div', { class: 't' }, name, p.data.soldOut ? h('span', { class: 'badge red' }, t('admin.soldOut')) : null, p.data.hidden ? h('span', { class: 'badge' }, t('admin.hidden')) : null, p.isNew ? h('span', { class: 'badge green' }, t('admin.new')) : null),
+          h('div', { class: 't' }, name, p.data.soldOut ? h('span', { class: 'badge red' }, t('admin.soldOut')) : null, p.data.hidden ? h('span', { class: 'badge' }, t('admin.hidden')) : null, p.data.wholesale ? h('span', { class: 'badge' }, t('admin.ws.title')) : null, p.isNew ? h('span', { class: 'badge green' }, t('admin.new')) : null),
           h('div', { class: 'help' }, `${formatMoney(toMinor(Number(p.data.price) || 0, cur), cur, S.uiLang)} · /product/${p.id}/`)),
         h('div', { class: 'row' },
           h('button', { type: 'button', class: 'btn btn-sm btn-icon', 'aria-label': t('admin.moveUp'), disabled: i === 0, onclick: () => move(p, -1) }, icon('up', 'i sm')),
@@ -645,10 +663,21 @@ function productEditor(p) {
     h('button', { type: 'button', class: 'btn btn-sm', onclick: () => { o.values.push({ name: {}, price: 0 }); mark(); renderMain(); } }, icon('plus', 'i sm'), t('admin.p.addValue')))),
   h('button', { type: 'button', class: 'btn btn-sm', onclick: () => { (d.options || (d.options = [])).push({ name: {}, values: [{ name: {}, price: 0 }] }); mark(); renderMain(); } }, icon('plus', 'i sm'), t('admin.p.addOption')));
 
-  const textItems = () => [[d, 'name'], [d, 'description'], ...opts.flatMap((o) => [[o, 'name'], ...o.values.map((v) => [v, 'name'])])];
+  const textItems = () => [[d, 'name'], [d, 'description'], ...opts.flatMap((o) => [[o, 'name'], ...o.values.map((v) => [v, 'name'])]), ...(d.wholesale ? [[d.wholesale, 'note']] : [])];
+
+  // Wholesale: volume prices, minimum order, samples, production time.
+  const wsOn = !!(S.settings.wholesale && S.settings.wholesale.enabled);
+  const wsCard = h('div', { class: 'card' },
+    h('h2', {}, icon('package'), t('admin.ws.title')),
+    !wsOn ? h('p', { class: 'note warn' }, t('admin.ws.off'), ' ', h('a', { href: '#shop' }, t('admin.nav.shop'))) : null,
+    d.wholesale && typeof d.wholesale === 'object'
+      ? wholesaleFields(d, mark, path, cur)
+      : [h('p', { class: 'help' }, t('admin.ws.intro')), h('button', { type: 'button', class: 'btn btn-sm', onclick: () => { d.wholesale = { unit: 'piece', moq: 10, tiers: [], cart: true }; mark(); renderMain(); } }, icon('plus', 'i sm'), t('admin.ws.add'))]);
 
   const save = () => {
     if (!getL(d.name, defLang(), true)) { toast(t('admin.p.needName'), true); return; }
+    if (productProblem(p)) { toast(productProblem(p), true); return; }
+    if (d.wholesale) d.wholesale.tiers = (d.wholesale.tiers || []).map((x) => ({ min: Number(x.min), price: Number(x.price) })).sort((a, b) => a.min - b.min);
     if (p.isNew && !p.path) {
       const id = p.idDraft || slugify(getL(d.name, 'en') || getL(d.name, defLang(), true)) || `product-${rand()}`;
       if (S.products.some((x) => x.id === id && !x.deleted)) { toast(t('admin.p.idTaken', { id }), true); return; }
@@ -685,6 +714,7 @@ function productEditor(p) {
       langText(t('admin.p.description'), d, 'description', path(), { multiline: true, rows: 7, help: t('admin.mdHelp') })),
     h('div', { class: 'card' }, h('h2', {}, icon('photo'), t('admin.p.photos')), h('p', { class: 'help' }, t('admin.p.photosHelp')), imgBox),
     h('div', { class: 'card' }, h('h2', {}, icon('settings'), t('admin.p.options')), h('p', { class: 'help' }, t('admin.p.optionsHelp')), optBox),
+    wsCard,
     h('div', { class: 'card' },
       check(t('admin.soldOut'), d.soldOut, (v) => { if (v) d.soldOut = true; else delete d.soldOut; mark(); }),
       check(t('admin.p.needsShipping'), d.shipping !== false, (v) => { if (v) delete d.shipping; else d.shipping = false; mark(); }, t('admin.p.needsShippingHelp')),
@@ -693,6 +723,58 @@ function productEditor(p) {
       h('button', { type: 'button', class: 'btn btn-primary', onclick: save }, icon('check'), t('admin.p.done')),
       h('button', { type: 'button', class: 'btn btn-danger', onclick: remove }, icon('trash'), t('admin.p.delete')),
       h('span', { class: 'help' }, t('admin.p.doneHelp'))));
+}
+
+// [3, "week"] as a number and a unit. per: "per week" labels (capacity).
+function periodInput(pair, set, per) {
+  const [num, unit] = Array.isArray(pair) ? pair : ['', 'week'];
+  const labels = per
+    ? [['day', t('admin.ws.perDay')], ['week', t('admin.ws.perWeek')], ['month', t('admin.ws.perMonth')]]
+    : [['day', t('admin.ws.days')], ['week', t('admin.ws.weeks')], ['month', t('admin.ws.months')]];
+  const numIn = textIn(num ?? '', (v) => set(Number(v) > 0 ? [Number(v), unitIn.value] : null), { type: 'number', min: 0, step: 'any', inputmode: 'decimal' });
+  const unitIn = selectIn(labels, PERIODS.includes(unit) ? unit : 'week', (v) => { if (Number(numIn.value) > 0) set([Number(numIn.value), v]); });
+  return h('div', { class: 'row nowrap' }, h('div', { class: 'grow' }, numIn), unitIn);
+}
+
+// Volume prices that the build would refuse: checked on Done and before publishing.
+function productProblem(p) {
+  const w = p.data.wholesale;
+  if (!w) return '';
+  const tiers = Array.isArray(w.tiers) ? w.tiers : [];
+  const ok = tiers.every((x) => x.min !== '' && Number.isInteger(Number(x.min)) && Number(x.min) >= 2 && x.price !== '' && x.price != null && Number(x.price) >= 0)
+    && new Set(tiers.map((x) => Number(x.min))).size === tiers.length;
+  return ok ? '' : `${getL(p.data.name, defLang(), true) || p.id}: ${t('admin.ws.tierBad')}`;
+}
+
+function wholesaleFields(d, mark, path, cur) {
+  const w = d.wholesale;
+  w.tiers = Array.isArray(w.tiers) ? w.tiers : [];
+  const custom = Array.isArray(w.custom) ? w.custom : [];
+  return h('div', {},
+    h('div', { class: 'cols cols3' },
+      field(t('admin.ws.unit'), selectIn(UNITS.map((u) => [u, unitWord(u)]), UNITS.includes(w.unit) ? w.unit : 'piece', (v) => { w.unit = v; mark(); })),
+      field(t('admin.ws.moq'), textIn(w.moq ?? '', (v) => { if (v === '') delete w.moq; else w.moq = Math.max(1, Math.trunc(Number(v)) || 1); mark(); }, { type: 'number', min: 1, step: 1, inputmode: 'numeric' }), t('admin.ws.moqHelp')),
+      field(t('admin.ws.sample', { cur }), textIn(w.sample ?? '', (v) => { if (v === '') delete w.sample; else w.sample = Math.max(0, Number(v) || 0); mark(); }, { type: 'number', min: 0, step: 'any', inputmode: 'decimal' }), t('admin.ws.sampleHelp'))),
+    h('h3', { class: 'sub-h' }, t('admin.ws.tiers')),
+    h('p', { class: 'help' }, t('admin.ws.tiersHelp')),
+    w.tiers.length ? h('table', { class: 'table' },
+      h('thead', {}, h('tr', {}, h('th', {}, t('admin.ws.from')), h('th', {}, t('admin.ws.price', { cur })), h('th', {}))),
+      h('tbody', {}, w.tiers.map((x, i) => h('tr', {},
+        h('td', {}, textIn(x.min ?? '', (v) => { x.min = v === '' ? '' : Math.trunc(Number(v)); mark(); }, { type: 'number', min: 2, step: 1, inputmode: 'numeric' })),
+        h('td', {}, textIn(x.price ?? '', (v) => { x.price = v === '' ? '' : Number(v); mark(); }, { type: 'number', min: 0, step: 'any', inputmode: 'decimal' })),
+        h('td', {}, h('button', { type: 'button', class: 'btn btn-sm btn-icon btn-ghost', 'aria-label': t('admin.remove'), onclick: () => { w.tiers.splice(i, 1); mark(); renderMain(); } }, icon('close', 'i sm'))))))) : null,
+    h('p', {}, h('button', { type: 'button', class: 'btn btn-sm', onclick: () => { const last = w.tiers[w.tiers.length - 1]; w.tiers.push({ min: last ? Math.max(2, Number(last.min) * 5 || 2) : Math.max(2, Number(w.moq) || 10), price: '' }); mark(); renderMain(); } }, icon('plus', 'i sm'), t('admin.ws.addTier'))),
+    check(t('admin.ws.cart'), w.cart !== false, (v) => { w.cart = v; mark(); }, t('admin.ws.cartHelp')),
+    h('div', { class: 'cols' },
+      field(t('admin.ws.leadTime'), periodInput(w.leadTime, (v) => { if (v) w.leadTime = v; else delete w.leadTime; mark(); }, false)),
+      field(t('admin.ws.capacity'), periodInput(w.capacity, (v) => { if (v) w.capacity = v; else delete w.capacity; mark(); }, true))),
+    h('div', { class: 'fld' }, h('span', {}, t('admin.ws.custom')), h('div', { class: 'row' }, CUSTOM.map((c) => {
+      const box = h('input', { type: 'checkbox', checked: custom.includes(c) });
+      box.addEventListener('change', () => { const list = CUSTOM.filter((x) => (x === c ? box.checked : custom.includes(x))); custom.splice(0, custom.length, ...list); if (list.length) w.custom = custom; else delete w.custom; mark(); });
+      return h('label', { class: 'check' }, box, h('span', {}, t(`ws.custom.${c}`)));
+    }))),
+    langText(t('admin.ws.note'), w, 'note', path(), { multiline: true, rows: 2, help: t('admin.ws.noteHelp') }),
+    h('button', { type: 'button', class: 'btn btn-sm btn-danger', onclick: () => { delete d.wholesale; mark(); renderMain(); } }, icon('trash', 'i sm'), t('admin.ws.remove')));
 }
 
 const CONTACTS = ['whatsapp', 'telegram', 'line', 'messenger', 'instagram', 'email', 'phone', 'sms', 'kakao', 'viber', 'zalo', 'wechat', 'signal'];
@@ -768,8 +850,25 @@ V.shop = () => {
         cats.push({ id, name: { [S.editLang]: name } });
         mark();
         renderMain();
-      } }, icon('plus', 'i sm'), t('admin.s.addCategory')))));
+      } }, icon('plus', 'i sm'), t('admin.s.addCategory')))),
+    wholesaleSettings(s, mark));
 };
+
+// settings.wholesale = { enabled, origin, taxId, talk }
+function wholesaleSettings(s, mark) {
+  const ws = s.wholesale && typeof s.wholesale === 'object' ? s.wholesale : {};
+  const set = (k, v) => { s.wholesale = { ...(s.wholesale && typeof s.wholesale === 'object' ? s.wholesale : {}), [k]: v }; mark(); };
+  return h('div', { class: 'card' },
+    h('h2', {}, icon('package'), t('admin.ws.settings')),
+    check(t('admin.ws.enabled'), ws.enabled === true, (v) => { set('enabled', v); if (v && !ws.origin && s.country) set('origin', s.country); renderMain(); if (sideEl) renderSide(sideEl); }, t('admin.ws.enabledHelp')),
+    ws.enabled === true ? [
+      h('div', { class: 'cols' },
+        field(t('admin.ws.origin'), selectIn([['', '—'], ...regionList()], ws.origin || s.country || '', (v) => set('origin', v)), t('admin.ws.originHelp')),
+        field(t('admin.ws.taxId'), textIn(ws.taxId || '', (v) => set('taxId', v.slice(0, 60)), { max: 60 }), t('admin.ws.taxIdHelp'))),
+      check(t('admin.ws.talk'), ws.talk !== false, (v) => set('talk', v), t('admin.ws.talkHelp')),
+      h('p', { class: 'help' }, t('admin.ws.how'), ' ', h('a', { href: `${META.docs}wholesale/`, target: '_blank', rel: 'noopener' }, t('admin.howTo'))),
+    ] : null);
+}
 
 function howto(title, steps) {
   return h('details', { class: 'howto' }, h('summary', {}, title), h('ol', {}, steps.map((s) => h('li', {}, s))));
@@ -1031,11 +1130,434 @@ V.translate = () => {
     h('div', { class: 'card' }, h('h2', {}, t('admin.tr.reply')), field(t('admin.tr.message'), inB), field(t('admin.tr.toLang'), toB), btnB, outB));
 };
 
+// ---------------------------------------------------------------- wholesale quotes
+// A quote is a file, shop/quotes/<id>.json; its random id is the secret part
+// of the quote link. Quote files may sit in a public repository, so they hold
+// only the buyer's name, company and country, never an email, phone or address.
+const isoToday = () => new Date().toISOString().slice(0, 10);
+const addDays = (day, n) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+const copyText = (v) => (v && typeof v === 'object' ? { ...v } : v || '');
+const quoteLink = (q) => `${(S.demo ? location.origin : S.settings.url || location.origin).replace(/\/+$/, '')}/q/${q.id}/`;
+const unitWord = (unit) => unitName({ [S.uiLang]: STR._units, en: EN._units }, S.uiLang, unit);
+const regionList = () => {
+  let names;
+  try { names = new Intl.DisplayNames([S.uiLang], { type: 'region' }); } catch { names = { of: (c) => c }; }
+  return COUNTRIES.map((c) => [c, names.of(c) || c]).sort((a, b) => a[1].localeCompare(b[1], S.uiLang));
+};
+function selectIn(options, value, onChange, attrs = {}) {
+  const el = h('select', attrs, options.map(([v, label]) => h('option', { value: v, selected: String(v) === String(value ?? '') }, label)));
+  el.addEventListener('change', () => onChange(el.value, el));
+  return el;
+}
+const numVal = (v) => (v === '' || v == null ? 0 : Number(v));
+
+// The price for a quantity: the product's volume price (or normal price) plus the chosen options.
+function productPrice(d, qty, opt = []) {
+  const w = d.wholesale;
+  const tier = w ? tierFor((w.tiers || []).map((x) => ({ min: Number(x.min), price: Number(x.price) })), qty) : null;
+  let price = Number(tier ? tier.price : d.price) || 0;
+  (d.options || []).forEach((o, i) => { const v = (o.values || [])[opt[i]]; if (v) price += Number(v.price) || 0; });
+  return Math.round(price * 1e4) / 1e4;
+}
+// "Colour: Green" in every shop language, from the product's option names.
+function optionsText(d, opt = []) {
+  const chosen = (d.options || []).map((o, i) => [o, (o.values || [])[opt[i]]]).filter(([, v]) => v);
+  if (!chosen.length) return '';
+  return Object.fromEntries(enabledLangs().map((l) => [l, chosen.map(([o, v]) => `${getL(o.name, l, true)}: ${getL(v.name, l, true)}`).join(', ')]));
+}
+// The options chosen for a quote line (not saved; the line keeps their names).
+const ITEM_OPT = new WeakMap();
+function itemFromProduct(p, qty, opt = []) {
+  const w = p.data.wholesale;
+  const it = { product: p.id, name: copyText(p.data.name), options: optionsText(p.data, opt), qty, unit: w && UNITS.includes(w.unit) ? w.unit : 'piece', price: productPrice(p.data, qty, opt), hs: '' };
+  ITEM_OPT.set(it, opt);
+  return it;
+}
+
+function newQuote(pre = {}) {
+  const s = S.settings;
+  const id = quoteId();
+  const today = isoToday();
+  const data = {
+    id,
+    ref: `Q-${orderRef()}`,
+    created: today,
+    currency: s.currency || 'USD',
+    lang: pre.lang || defLang(),
+    buyer: { name: '', company: '', country: '', ...(pre.buyer || {}) },
+    items: pre.items || [],
+    samples: pre.samples || [],
+    shipping: { price: 0, method: '', incoterm: pre.incoterm || '', weight: null, boxes: 0, boxSize: null },
+    discount: 0,
+    deposit: 30,
+    leadTime: pre.leadTime || null,
+    validUntil: addDays(today, 30),
+    origin: (s.wholesale && s.wholesale.origin) || s.country || '',
+    terms: {},
+    status: 'draft',
+    paid: { deposit: null, balance: null, full: null },
+    timeline: [],
+  };
+  const q = { id, path: `shop/quotes/${id}.json`, data, isNew: true, deleted: false };
+  S.quotes.unshift(q);
+  touch(q.path);
+  return q;
+}
+
+// /admin/#rfq=… from a quote request notification: a new quote with the
+// products, quantities and options the buyer asked for.
+function openRfq(code) {
+  let r;
+  try { r = JSON.parse(fromBase64Url(code)); } catch { toast(t('admin.quote.rfqBad'), true); history.replaceState(null, '', '#quotes'); return; }
+  if (!r || typeof r !== 'object') return;
+  const find = (id) => S.products.find((p) => !p.deleted && p.id === String(id));
+  const items = [];
+  const samples = [];
+  let leadTime = null;
+  for (const it of Array.isArray(r.items) ? r.items.slice(0, MAX_RFQ_ROWS) : []) {
+    const p = find(it && it.id);
+    if (!p) continue;
+    const qty = Math.min(MAX_RFQ_QTY, Math.max(1, Math.trunc(Number(it.qty)) || 1));
+    items.push(itemFromProduct(p, qty, Array.isArray(it.opt) ? it.opt.map(Number) : []));
+    const w = p.data.wholesale;
+    if (w && Array.isArray(w.leadTime) && !leadTime) leadTime = [Number(w.leadTime[0]), w.leadTime[1]];
+    if (r.sample && w && w.sample != null && w.sample !== '' && !samples.some((x) => x.product === p.id)) samples.push({ product: p.id, name: copyText(p.data.name), qty: 1, price: Number(w.sample) || 0 });
+  }
+  const b = r.buyer && typeof r.buyer === 'object' ? r.buyer : {};
+  const q = newQuote({
+    lang: META.langs.some((l) => l.code === r.lang) ? r.lang : defLang(),
+    buyer: { name: String(b.name || '').slice(0, 100), company: String(b.company || '').slice(0, 100), country: /^[A-Z]{2}$/.test(b.country || '') ? b.country : '' },
+    items,
+    samples,
+    incoterm: INCOTERMS.includes(r.terms) ? r.terms : '',
+    leadTime,
+  });
+  S.rfqNotes[q.id] = {
+    ref: String(r.ref || '').slice(0, 20),
+    notes: String(r.notes || '').slice(0, 1000),
+    date: isDay(r.date) ? r.date : '',
+    custom: (Array.isArray(r.custom) ? r.custom : []).filter((c) => CUSTOM.includes(c)),
+    sample: !!r.sample,
+  };
+  S.view = 'quotes';
+  S.editing = null;
+  S.editingQuote = q;
+  history.replaceState(null, '', '#quotes');
+  toast(t('admin.quote.fromRequest', { ref: S.rfqNotes[q.id].ref || q.data.ref }));
+}
+
+// Problems that would stop the build; checked before publishing.
+function quoteProblem(q) {
+  const d = q.data;
+  const bad = [...(d.items || []), ...(d.samples || [])].some((it) => !(getL(it.name, defLang(), true) || it.product) || !(Number.isInteger(Number(it.qty)) && Number(it.qty) >= 1) || !(Number(it.price) >= 0) || it.price === '');
+  return bad ? t('admin.quote.problem', { ref: d.ref }) : '';
+}
+// Empty optional values are left out of the file.
+function cleanQuote(d) {
+  const o = JSON.parse(JSON.stringify(d));
+  const empty = (v) => v === '' || (v && typeof v === 'object' && !Array.isArray(v) && !Object.values(v).some(Boolean));
+  for (const it of [...(o.items || []), ...(o.samples || [])]) for (const k of Object.keys(it)) if (k !== 'product' && empty(it[k])) delete it[k];
+  for (const e of o.timeline || []) { if (!e.tracking) delete e.tracking; if (!e.photos || !e.photos.length) delete e.photos; if (empty(e.note)) e.note = {}; }
+  if (empty(o.terms)) o.terms = {};
+  if (o.depositAmount == null || o.depositAmount === '') delete o.depositAmount;
+  return o;
+}
+
+const STATUS_CLASS = { draft: '', sent: 'amber', accepted: 'amber', deposit: 'green', production: 'green', ready: 'green', shipped: 'green', delivered: 'green', canceled: 'red' };
+
+V.quotes = () => {
+  const list = S.quotes.filter((q) => !q.deleted);
+  return h('div', {},
+    h('div', { class: 'head' }, h('h1', {}, t('admin.nav.quotes')), h('button', { type: 'button', class: 'btn btn-primary', onclick: () => { S.editingQuote = newQuote(); renderMain(); window.scrollTo(0, 0); } }, icon('plus'), t('admin.quote.new'))),
+    !(S.settings.wholesale && S.settings.wholesale.enabled) ? h('p', { class: 'note warn' }, t('admin.ws.off'), ' ', h('a', { href: '#shop' }, t('admin.nav.shop'))) : null,
+    h('div', { class: 'card' }, list.length ? h('ul', { class: 'list' }, list.map((q) => {
+      const d = q.data;
+      const cur = d.currency || S.settings.currency || 'USD';
+      const total = quoteTotals(d, cur).total;
+      return h('li', { class: 'item' },
+        h('div', { class: 'grow' },
+          h('div', { class: 't' }, d.ref || q.id, h('span', { class: `badge ${STATUS_CLASS[d.status] || ''}` }, t(`quote.status.${d.status || 'draft'}`)), q.isNew ? h('span', { class: 'badge green' }, t('admin.new')) : null),
+          h('div', { class: 'help' }, [d.buyer && (d.buyer.company || d.buyer.name), Number.isFinite(total) ? formatMoney(total, cur, S.uiLang) : '—', d.created].filter(Boolean).join(' · '))),
+        h('button', { type: 'button', class: 'btn btn-sm', onclick: () => { S.editingQuote = q; renderMain(); window.scrollTo(0, 0); } }, icon('pencil', 'i sm'), t('admin.edit')));
+    })) : h('p', { class: 'empty' }, t('admin.quote.none'))));
+};
+
+// Texts in the buyer's language for the "send by chat" buttons.
+const LANG_CACHE = new Map();
+async function langStrings(code) {
+  if (code === S.uiLang) return STR;
+  if (!LANG_CACHE.has(code)) LANG_CACHE.set(code, fetch(`/locales/${code}.json`).then((r) => (r.ok ? r.json() : {})).catch(() => ({})));
+  return LANG_CACHE.get(code);
+}
+
+function quoteEditor(q) {
+  const d = q.data;
+  const P = q.path;
+  const mark = () => touch(P);
+  const cur = d.currency || S.settings.currency || 'USD';
+  const def = defLang();
+  d.buyer = d.buyer && typeof d.buyer === 'object' ? d.buyer : {};
+  d.items = Array.isArray(d.items) ? d.items : [];
+  d.samples = Array.isArray(d.samples) ? d.samples : [];
+  d.shipping = d.shipping && typeof d.shipping === 'object' ? d.shipping : {};
+  d.paid = d.paid && typeof d.paid === 'object' ? d.paid : {};
+  d.timeline = Array.isArray(d.timeline) ? d.timeline : [];
+  if (!d.terms || typeof d.terms !== 'object') d.terms = d.terms ? { [def]: d.terms } : {};
+  const buyerLang = () => d.lang || def;
+  const langs = () => [...new Set([def, buyerLang()])];
+  const products = S.products.filter((p) => !p.deleted);
+  const prodOpts = [['', t('admin.quote.other')], ...products.map((p) => [p.id, getL(p.data.name, S.uiLang, false) || getL(p.data.name, def, true) || p.id])];
+  const money = (minor) => (Number.isFinite(minor) ? formatMoney(minor, cur, S.uiLang) : '—');
+
+  // Totals update while typing, without redrawing the form.
+  const totalsBox = h('dl', { class: 'sum' });
+  const lineEls = new Map();
+  function updateTotals() {
+    const tt = quoteTotals(d, cur);
+    const row = (label, value, cls) => h('div', { class: cls || null }, h('dt', {}, label), h('dd', {}, value));
+    totalsBox.replaceChildren(...[
+      row(t('quote.items'), money(tt.items)),
+      d.samples.length ? row(t('quote.samples'), money(tt.samples)) : null,
+      tt.discount ? row(t('quote.discount'), `−${money(tt.discount)}`) : null,
+      row(t('cart.shipping'), money(tt.shipping)),
+      row(t('cart.total'), money(tt.total), 'sum-total'),
+      isSplit(d) ? row(t('quote.part.deposit', { pct: (() => { try { return new Intl.NumberFormat(S.uiLang).format(d.deposit); } catch { return String(d.deposit); } })() }), money(tt.deposit)) : null,
+      isSplit(d) ? row(t('quote.part.balance'), money(tt.balance)) : null,
+    ].filter(Boolean));
+    for (const [it, el] of lineEls) el.textContent = t('admin.quote.line', { amount: money(lineMinor(it.price, it.qty, cur)) });
+  }
+
+  // A text in the seller's and the buyer's language, with the translator.
+  function bilingual(label, obj, key, opt = {}) {
+    if (!obj[key] || typeof obj[key] !== 'object') obj[key] = obj[key] ? { [def]: obj[key] } : {};
+    const fields = langs().map((code) => {
+      const info = langInfo(code);
+      const el = textIn(obj[key][code] || '', (v) => { if (v) obj[key][code] = v; else delete obj[key][code]; mark(); }, { ...opt, dir: info.dir });
+      el.lang = code;
+      return field(`${label} · ${info.native}`, el, code === def ? opt.help : null);
+    });
+    const other = buyerLang();
+    const tr = other !== def && S.config && S.config.translate && !S.demo
+      ? h('button', { type: 'button', class: 'btn btn-sm', onclick: async function () {
+        const src = obj[key][def];
+        if (!src) return;
+        this.disabled = true;
+        try { const out = await translateTexts([src], def, other); if (out) { obj[key][other] = out[0]; mark(); renderMain(); } } catch (e) { toast(e.code === 'auth' || e.code === 'no_repo' ? t('admin.translateAuth') : t('admin.translateFailed'), true); }
+        this.disabled = false;
+      } }, icon('language', 'i sm'), t('admin.quote.translate', { lang: langInfo(other).native }))
+      : null;
+    return h('div', { class: 'stack-sm' }, fields, tr);
+  }
+
+  const qty = (it, kind) => textIn(it.qty ?? 1, (v, el) => {
+    const old = it.qty;
+    it.qty = Math.max(0, Math.trunc(Number(v)) || 0);
+    // A product line follows the volume price while the price was not typed by hand.
+    const p = kind === 'items' && products.find((x) => x.id === it.product);
+    const opt = ITEM_OPT.get(it) || [];
+    if (p && Number(it.price) === productPrice(p.data, old, opt)) {
+      it.price = productPrice(p.data, it.qty, opt);
+      const priceEl = el.closest('.subcard').querySelector('[data-price]');
+      if (priceEl) priceEl.value = String(it.price);
+    }
+    mark(); updateTotals();
+  }, { type: 'number', min: 1, step: 1, inputmode: 'numeric' });
+  const price = (it) => { const el = textIn(it.price ?? 0, (v) => { it.price = v === '' ? '' : Number(v); mark(); updateTotals(); }, { type: 'number', min: 0, step: 'any', inputmode: 'decimal' }); el.dataset.price = '1'; return el; };
+
+  const itemCard = (it, i, list, kind) => {
+    const p = products.find((x) => x.id === it.product);
+    const line = h('p', { class: 'help line-total' });
+    lineEls.set(it, line);
+    const pick = selectIn(prodOpts, it.product || '', (v) => {
+      const np = products.find((x) => x.id === v);
+      if (np) {
+        const fresh = kind === 'items' ? itemFromProduct(np, Number(it.qty) || (np.data.wholesale && Number(np.data.wholesale.moq)) || 1) : { product: np.id, name: copyText(np.data.name), qty: Number(it.qty) || 1, price: Number(np.data.wholesale && np.data.wholesale.sample) || Number(np.data.price) || 0 };
+        Object.assign(it, fresh, kind === 'items' ? { hs: it.hs || '' } : {});
+      } else it.product = '';
+      mark(); renderMain();
+    }, { 'aria-label': t('admin.quote.product') });
+    return h('div', { class: 'subcard' },
+      h('div', { class: 'row' }, h('div', { class: 'grow' }, field(t('admin.quote.product'), pick)),
+        h('button', { type: 'button', class: 'btn btn-sm btn-icon btn-ghost btn-danger', 'aria-label': t('admin.remove'), onclick: () => { list.splice(i, 1); mark(); renderMain(); } }, icon('trash', 'i sm'))),
+      p ? h('p', { class: 'help' }, getL(it.name, def, true)) : bilingual(t('admin.quote.name'), it, 'name', { max: 200 }),
+      kind === 'items' ? bilingual(t('admin.quote.options'), it, 'options', { max: 200, placeholder: t('admin.quote.optionsHint') }) : null,
+      h('div', { class: 'mini' },
+        field(t('admin.quote.qty'), qty(it, kind)),
+        kind === 'items' ? field(t('admin.quote.unit'), selectIn(UNITS.map((u) => [u, unitWord(u)]), it.unit || 'piece', (v) => { it.unit = v; mark(); })) : null,
+        field(t('admin.quote.price', { cur }), price(it)),
+        kind === 'items' ? field(t('admin.quote.hs'), textIn(it.hs || '', (v) => { it.hs = v.replace(/[^\d.\s]/g, '').slice(0, 20); mark(); }, { placeholder: '0000.00', inputmode: 'decimal', max: 20 })) : null),
+      line);
+  };
+
+  const n = (v) => (v === null || v === undefined ? '' : v);
+  const sh = d.shipping;
+  // A recorded deposit keeps its amount: if the quote changes later, the
+  // balance is the new total minus what the buyer really paid.
+  const keepDeposit = () => {
+    if (!d.paid.deposit) delete d.depositAmount;
+    else if (d.depositAmount == null || d.depositAmount === '') d.depositAmount = fromMinor(quoteTotals({ ...d, depositAmount: null }, cur).deposit, cur);
+  };
+  const statusSel = selectIn(QUOTE_STATUS.map((x) => [x, t(`quote.status.${x}`)]), d.status || 'draft', (v) => {
+    d.status = v;
+    const today = isoToday();
+    // "Deposit received" fills in the date, and each new step goes on the progress list.
+    if (v === 'deposit' && !d.paid.deposit && isSplit(d)) { d.paid.deposit = today; keepDeposit(); }
+    const last = d.timeline[d.timeline.length - 1];
+    if (v !== 'draft' && (!last || last.step !== v)) d.timeline.push({ date: today, step: v, note: {}, photos: [], tracking: '' });
+    mark(); renderMain();
+  });
+  const dateIn = (value, set) => textIn(value || '', (v) => { set(v || null); mark(); updateTotals(); }, { type: 'date' });
+  const req = S.rfqNotes[q.id];
+  const link = quoteLink(q);
+
+  // Send the link in the buyer's language.
+  const shareBox = h('div', { class: 'row' });
+  langStrings(buyerLang()).then((strs) => {
+    const text = `${(strs && strs['quote.share']) || EN['quote.share'] || ''}`.replace('{ref}', d.ref);
+    const msg = `${text}\n${link}`;
+    const enc = encodeURIComponent;
+    shareBox.replaceChildren(...[
+      navigator.share ? h('button', { type: 'button', class: 'btn btn-sm', onclick: () => navigator.share({ text: msg }).catch(() => {}) }, icon('send', 'i sm'), t('admin.quote.shareMore')) : null,
+      h('a', { class: 'btn btn-sm', href: `https://wa.me/?text=${enc(msg)}`, target: '_blank', rel: 'noopener' }, icon('whatsapp', 'i sm'), 'WhatsApp'),
+      h('a', { class: 'btn btn-sm', href: `https://t.me/share/url?url=${enc(link)}&text=${enc(text)}`, target: '_blank', rel: 'noopener' }, icon('telegram', 'i sm'), 'Telegram'),
+      h('a', { class: 'btn btn-sm', href: `https://line.me/R/share?text=${enc(msg)}`, target: '_blank', rel: 'noopener' }, icon('line', 'i sm'), 'LINE'),
+      h('a', { class: 'btn btn-sm', href: `mailto:?subject=${enc(text.replace(/[:：]\s*$/, ''))}&body=${enc(msg)}` }, icon('mail', 'i sm'), t('contact.email')),
+      h('button', { type: 'button', class: 'btn btn-sm', onclick: async () => { try { await navigator.clipboard.writeText(msg); toast(t('admin.copied')); } catch { /* ignore */ } } }, icon('copy', 'i sm'), t('admin.quote.copyMessage')),
+    ].filter(Boolean));
+  });
+
+  const remove = () => {
+    if (!confirm(t('admin.quote.confirmDelete'))) return;
+    q.deleted = true;
+    S.dirty.delete(q.path);
+    for (const e of d.timeline) for (const ph of e.photos || []) S.removed.add(ph);
+    if (q.isNew) S.quotes = S.quotes.filter((x) => x !== q);
+    S.editingQuote = null;
+    renderMain();
+  };
+
+  const view = h('div', {},
+    h('div', { class: 'head' },
+      h('button', { type: 'button', class: 'btn btn-ghost', onclick: () => { S.editingQuote = null; renderMain(); } }, icon('arrowLeft'), t('admin.back')),
+      h('h1', {}, [d.ref, d.buyer.company || d.buyer.name].filter(Boolean).join(' · '))),
+    h('p', { class: 'note warn' }, icon('shield', 'i sm'), ' ', t('admin.quote.privacy')),
+    req ? h('div', { class: 'card stack' },
+      h('h2', {}, icon('chat'), t('admin.quote.request', { ref: req.ref })),
+      req.date ? h('p', {}, t('admin.quote.neededBy', { date: req.date })) : null,
+      req.custom.length ? h('p', {}, `${t('rfq.msg.custom')}: ${req.custom.map((c) => t(`ws.custom.${c}`)).join(', ')}`) : null,
+      req.sample ? h('p', {}, t('rfq.msg.sample')) : null,
+      req.notes ? [h('p', { class: 'help' }, t('admin.quote.requestNotes')), h('div', { class: 'note pre' }, req.notes)] : null) : null,
+    h('div', { class: 'card stack' },
+      h('h2', {}, icon('send'), t('admin.quote.link')),
+      h('div', { class: 'row' }, h('div', { class: 'grow' }, (() => { const el = textIn(link, () => {}, {}); el.readOnly = true; el.addEventListener('focus', () => el.select()); return el; })()),
+        h('button', { type: 'button', class: 'btn btn-sm', onclick: async () => { try { await navigator.clipboard.writeText(link); toast(t('admin.copied')); } catch { /* ignore */ } } }, icon('copy', 'i sm'), t('admin.quote.copyLink')),
+        h('a', { class: 'btn btn-sm', href: `/q/${q.id}/`, target: '_blank', rel: 'noopener' }, icon('external', 'i sm'), t('admin.quote.open'))),
+      h('p', { class: 'help' }, t('admin.quote.openHelp')),
+      h('p', {}, h('strong', {}, t('admin.quote.share'))),
+      shareBox),
+    h('div', { class: 'card' },
+      h('h2', {}, icon('store'), t('admin.quote.buyer')),
+      h('div', { class: 'cols' },
+        field(t('admin.quote.buyerName'), textIn(d.buyer.name || '', (v) => { d.buyer.name = v; mark(); }, { max: 100 })),
+        field(t('admin.quote.company'), textIn(d.buyer.company || '', (v) => { d.buyer.company = v; mark(); }, { max: 100 }))),
+      h('div', { class: 'cols' },
+        field(t('admin.quote.country'), selectIn([['', '—'], ...regionList()], d.buyer.country || '', (v) => { d.buyer.country = v; mark(); })),
+        field(t('admin.quote.lang'), selectIn(META.langs.map((l) => [l.code, `${l.native} — ${l.name}`]), buyerLang(), (v) => { d.lang = v; mark(); renderMain(); }), t('admin.quote.langHelp'))),
+      h('div', { class: 'cols' },
+        field(t('admin.quote.ref'), textIn(d.ref || '', (v) => { d.ref = v.slice(0, 40); mark(); }, { max: 40 })),
+        field(t('admin.quote.created'), dateIn(d.created, (v) => { d.created = v || ''; })))),
+    h('div', { class: 'card' },
+      h('h2', {}, icon('package'), t('admin.quote.items')),
+      d.items.map((it, i) => itemCard(it, i, d.items, 'items')),
+      h('button', { type: 'button', class: 'btn btn-sm', onclick: () => { d.items.push({ product: '', name: {}, options: '', qty: 1, unit: 'piece', price: 0, hs: '' }); mark(); renderMain(); } }, icon('plus', 'i sm'), t('admin.quote.addItem')),
+      h('h3', { class: 'sub-h' }, t('admin.quote.samples')),
+      d.samples.map((it, i) => itemCard(it, i, d.samples, 'samples')),
+      h('button', { type: 'button', class: 'btn btn-sm', onclick: () => { d.samples.push({ product: '', name: {}, qty: 1, price: 0 }); mark(); renderMain(); } }, icon('plus', 'i sm'), t('admin.quote.addSample'))),
+    h('div', { class: 'card' },
+      h('h2', {}, icon('truck'), t('admin.quote.shipping')),
+      h('div', { class: 'cols cols3' },
+        field(t('admin.quote.shipPrice', { cur }), textIn(n(sh.price), (v) => { sh.price = numVal(v); mark(); updateTotals(); }, { type: 'number', min: 0, step: 'any', inputmode: 'decimal' })),
+        field(t('admin.quote.method'), selectIn([['', '—'], ...SHIP_METHODS.map((x) => [x, t(`ws.ship.${x}`)])], sh.method || '', (v) => { sh.method = v; mark(); })),
+        field(t('admin.quote.incoterm'), selectIn([['', '—'], ...INCOTERMS.map((x) => [x, `${x} — ${t(`ws.terms.${x}`)}`])], sh.incoterm || '', (v) => { sh.incoterm = v; mark(); }))),
+      h('div', { class: 'cols cols3' },
+        field(t('admin.quote.weight'), (() => {
+          const [w, wu] = Array.isArray(sh.weight) ? sh.weight : ['', 'kilogram'];
+          const wIn = textIn(n(w), (v) => { sh.weight = v === '' ? null : [Number(v), wuIn.value]; mark(); }, { type: 'number', min: 0, step: 'any', inputmode: 'decimal' });
+          const wuIn = selectIn([['kilogram', 'kg'], ['pound', 'lb']], wu, (v) => { if (wIn.value !== '') { sh.weight = [Number(wIn.value), v]; mark(); } });
+          return h('div', { class: 'row nowrap' }, h('div', { class: 'grow' }, wIn), wuIn);
+        })()),
+        field(t('admin.quote.boxes'), textIn(sh.boxes || '', (v) => { sh.boxes = Math.max(0, Math.trunc(Number(v)) || 0); mark(); }, { type: 'number', min: 0, step: 1, inputmode: 'numeric' })),
+        field(t('admin.quote.boxSize'), (() => {
+          const b = Array.isArray(sh.boxSize) ? sh.boxSize : ['', '', '', 'centimeter'];
+          const ins = [0, 1, 2].map((k) => textIn(n(b[k]), () => save(), { type: 'number', min: 0, step: 'any', inputmode: 'decimal' }));
+          const unitIn = selectIn([['centimeter', 'cm'], ['inch', 'in']], b[3] || 'centimeter', () => save());
+          function save() { const v = ins.map((x) => Number(x.value)); sh.boxSize = v.every((x) => x > 0) ? [...v, unitIn.value] : null; mark(); }
+          return h('div', { class: 'row nowrap box3' }, ins, unitIn);
+        })()))),
+    h('div', { class: 'card' },
+      h('h2', {}, icon('card'), t('admin.quote.money')),
+      h('div', { class: 'cols cols3' },
+        field(t('admin.quote.discount', { cur }), textIn(d.discount || '', (v) => { d.discount = numVal(v); mark(); updateTotals(); }, { type: 'number', min: 0, step: 'any', inputmode: 'decimal' })),
+        // Once a deposit is received its percentage stays; clear the date to change it.
+        field(t('admin.quote.deposit'), (() => { const el = textIn(n(d.deposit), (v) => { d.deposit = Math.min(100, Math.max(0, numVal(v))); mark(); updateTotals(); }, { type: 'number', min: 0, max: 100, step: 1, inputmode: 'numeric' }); el.disabled = !!(d.paid.deposit && isSplit(d)); return el; })(), d.paid.deposit && isSplit(d) ? t('admin.quote.depositLocked') : t('admin.quote.depositHelp')),
+        field(t('admin.quote.validUntil'), dateIn(d.validUntil, (v) => { d.validUntil = v || ''; }))),
+      h('div', { class: 'cols' },
+        field(t('admin.quote.leadTime'), periodInput(d.leadTime, (v) => { d.leadTime = v; mark(); }, false)),
+        field(t('admin.quote.origin'), selectIn([['', '—'], ...regionList()], d.origin || '', (v) => { d.origin = v; mark(); }))),
+      h('h3', { class: 'sub-h' }, t('admin.quote.totals')),
+      totalsBox),
+    h('div', { class: 'card' },
+      h('h2', {}, icon('pencil'), t('admin.quote.terms')),
+      h('p', { class: 'help' }, t('admin.quote.termsHelp')),
+      bilingual(t('admin.quote.terms'), d, 'terms', { multiline: true, rows: 5, help: t('admin.mdHelp') })),
+    h('div', { class: 'card' },
+      h('h2', {}, icon('clock'), t('admin.quote.status')),
+      field(t('admin.quote.status'), statusSel, t('admin.quote.statusHelp')),
+      h('h3', { class: 'sub-h' }, t('admin.quote.paid')),
+      h('p', { class: 'help' }, t('admin.quote.paidHelp')),
+      h('div', { class: 'cols cols3' },
+        isSplit(d) ? field(t('admin.quote.paidDeposit'), (() => { const el = dateIn(d.paid.deposit, (v) => { d.paid.deposit = v; keepDeposit(); }); el.addEventListener('change', () => renderMain()); return el; })()) : null,
+        isSplit(d) && d.paid.deposit ? field(t('admin.quote.depositAmount', { cur }), textIn(d.depositAmount ?? '', (v) => { d.depositAmount = v === '' ? null : Math.max(0, Number(v) || 0); mark(); updateTotals(); }, { type: 'number', min: 0, step: 'any', inputmode: 'decimal' }), t('admin.quote.depositAmountHelp')) : null,
+        isSplit(d) ? field(t('admin.quote.paidBalance'), dateIn(d.paid.balance, (v) => { d.paid.balance = v; })) : null,
+        field(t('admin.quote.paidFull'), dateIn(d.paid.full, (v) => { d.paid.full = v; })))),
+    h('div', { class: 'card' },
+      h('h2', {}, icon('photo'), t('admin.quote.timeline')),
+      h('p', { class: 'help' }, t('admin.quote.timelineHelp')),
+      d.timeline.map((e, i) => {
+        e.photos = Array.isArray(e.photos) ? e.photos : [];
+        const input = h('input', { type: 'file', accept: 'image/*', multiple: true });
+        input.addEventListener('change', async () => {
+          for (const f of input.files) {
+            try { e.photos.push(await addImage(f, `quotes/${q.id}/photo`)); } catch { toast(t('admin.imageFailed', { name: f.name }), true); }
+          }
+          mark(); renderMain();
+        });
+        return h('div', { class: 'subcard' },
+          h('div', { class: 'cols cols3' },
+            field(t('admin.quote.date'), textIn(e.date || '', (v) => { e.date = v; mark(); }, { type: 'date' })),
+            field(t('admin.quote.step'), selectIn([...QUOTE_STATUS, 'update'].map((x) => [x, t(`quote.status.${x}`)]), e.step || 'update', (v) => { e.step = v; mark(); })),
+            field(t('admin.quote.tracking'), textIn(e.tracking || '', (v) => { e.tracking = v.slice(0, 80); mark(); }, { max: 80 }))),
+          bilingual(t('admin.quote.note'), e, 'note', { multiline: true, rows: 2 }),
+          h('div', { class: 'fld' }, h('span', {}, t('admin.quote.photos')), h('div', { class: 'imgs' },
+            e.photos.map((src, k) => h('div', { class: 'img' }, imgEl(src), h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn btn-sm btn-icon btn-ghost btn-danger', 'aria-label': t('admin.remove'), onclick: () => { e.photos.splice(k, 1); S.removed.add(src); mark(); renderMain(); } }, icon('trash', 'i sm'))))),
+            h('label', { class: 'upload' }, icon('upload'), t('admin.addPhotos'), input))),
+          h('button', { type: 'button', class: 'btn btn-sm btn-danger', onclick: () => { for (const ph of e.photos) S.removed.add(ph); d.timeline.splice(i, 1); mark(); renderMain(); } }, icon('trash', 'i sm'), t('admin.remove')));
+      }),
+      h('button', { type: 'button', class: 'btn btn-sm', onclick: () => { d.timeline.push({ date: isoToday(), step: 'update', note: {}, photos: [], tracking: '' }); mark(); renderMain(); } }, icon('plus', 'i sm'), t('admin.quote.addEntry'))),
+    h('div', { class: 'row' },
+      h('button', { type: 'button', class: 'btn btn-primary', onclick: () => { const pr = quoteProblem(q); if (pr) { toast(pr, true); return; } S.editingQuote = null; renderMain(); } }, icon('check'), t('admin.p.done')),
+      h('button', { type: 'button', class: 'btn btn-danger', onclick: remove }, icon('trash'), t('admin.quote.delete')),
+      h('span', { class: 'help' }, t('admin.p.doneHelp'))));
+  updateTotals();
+  return view;
+}
+
 // ---------------------------------------------------------------- publishing
 function referenced(path) {
   const rel = path.replace(/^shop\//, '').replace(/\.sm(\.\w+)$/, '$1');
   const s = S.settings;
   if ([s.logo, s.cover, s.payments && s.payments.bank && s.payments.bank.qr].includes(rel)) return true;
+  if (S.quotes.some((q) => !q.deleted && (q.data.timeline || []).some((e) => (e.photos || []).includes(rel)))) return true;
   return S.products.some((p) => !p.deleted && (p.data.images || []).includes(rel));
 }
 
@@ -1045,11 +1567,24 @@ async function publish() {
   const s = S.settings;
   if (!s.url && location.protocol === 'https:') { s.url = location.origin; S.dirty.add('shop/settings.json'); }
   if (META.build.repo !== S.repo && s.repo !== S.repo) { s.repo = S.repo; S.dirty.add('shop/settings.json'); }
+  // Volume prices or a quote the build cannot read would stop the shop from updating.
+  for (const p of S.products) {
+    const problem = !p.deleted && S.dirty.has(p.path) ? productProblem(p) : '';
+    if (problem) { toast(problem, true); S.view = 'products'; S.editingQuote = null; S.editing = p; renderMain(); return; }
+  }
+  for (const q of S.quotes) {
+    const problem = !q.deleted && S.dirty.has(q.path) ? quoteProblem(q) : '';
+    if (problem) { toast(problem, true); S.view = 'quotes'; S.editing = null; S.editingQuote = q; renderMain(); return; }
+  }
   const changes = [];
   if (S.dirty.has('shop/settings.json')) changes.push({ path: 'shop/settings.json', content: fmtJson(s) });
   for (const p of S.products) {
     if (p.deleted) { if (!p.isNew && S.tree.has(p.path)) changes.push({ path: p.path, delete: true }); continue; }
     if (S.dirty.has(p.path)) { delete p.data.__new; changes.push({ path: p.path, content: fmtJson(p.data) }); }
+  }
+  for (const q of S.quotes) {
+    if (q.deleted) { if (!q.isNew && S.tree.has(q.path)) changes.push({ path: q.path, delete: true }); continue; }
+    if (S.dirty.has(q.path)) changes.push({ path: q.path, content: fmtJson(cleanQuote(q.data)) });
   }
   for (const [path, blob] of Object.entries(S.uploads)) if (referenced(path)) changes.push({ path, blob });
   for (const rel of S.removed) {
@@ -1065,6 +1600,8 @@ async function publish() {
     for (const c of changes) { if (c.delete) S.tree.delete(c.path); else S.tree.add(c.path); }
     for (const p of S.products) p.isNew = false;
     S.products = S.products.filter((p) => !p.deleted);
+    for (const q of S.quotes) q.isNew = false;
+    S.quotes = S.quotes.filter((q) => !q.deleted);
     S.dirty.clear();
     S.uploads = {};
     S.removed.clear();

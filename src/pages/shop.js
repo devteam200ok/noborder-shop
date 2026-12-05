@@ -4,7 +4,8 @@ import { html, raw, md, plain } from '../lib/html.js';
 import { pick } from '../lib/i18n.js';
 import { page, icon } from './layout.js';
 import { grid, productCard, priceHtml, priceRange, contactLinks, reviewCards, trustLinks } from './parts.js';
-import { formatMoney, toMinor } from '../shared/order.js';
+import { box as wholesaleBox } from './wholesale.js';
+import { formatMoney, toMinor, MAX_QTY, MAX_QTY_WHOLESALE } from '../shared/order.js';
 import * as schema from '../lib/schema.js';
 
 const L = (ctx, v) => pick(v, ctx.lang, ctx.s.language);
@@ -92,6 +93,7 @@ export function product(ctx, p) {
   const cur = s.currency;
   const fmt = (n) => formatMoney(toMinor(n, cur), cur, ctx.locale);
   const { min, max } = priceRange(p);
+  const ws = s.wholesale.enabled ? p.wholesale : null;
 
   const gallery = p.images.length
     ? html`<div class="gallery">
@@ -131,10 +133,11 @@ export function product(ctx, p) {
           <label for="qty" class="qty-l">${t('product.quantity')}</label>
           <div class="qty" data-qty>
             <button type="button" class="qty-b" data-step="-1" aria-label="${t('cart.decrease')}">${icon('minus')}</button>
-            <input id="qty" name="qty" type="number" inputmode="numeric" min="1" max="99" value="1">
+            <input id="qty" name="qty" type="number" inputmode="numeric" min="1" max="${ws ? MAX_QTY_WHOLESALE : MAX_QTY}" value="1">
             <button type="button" class="qty-b" data-step="1" aria-label="${t('cart.increase')}">${icon('plus')}</button>
           </div>
         </div>
+        <p class="hint tier-note" data-tier-note hidden></p>
         <p class="form-err" data-form-err role="alert" hidden></p>
         <div class="pd-btns">
           <button type="submit" class="btn btn-primary btn-lg">${icon('cart')}<span>${t('product.addToCart')}</span></button>
@@ -142,6 +145,7 @@ export function product(ctx, p) {
         </div>
       </form>
       <ul class="pd-facts">${ship}</ul>
+      ${ws ? wholesaleBox(ctx, p) : ''}
       ${desc ? html`<div class="prose pd-desc">${md(desc)}</div>` : ''}
       ${s.contacts.length ? html`<div class="ask">
         <p><strong>${t('product.askTitle')}</strong><br><span class="muted">${t('product.askText')}</span></p>
@@ -168,6 +172,9 @@ export function product(ctx, p) {
         price: toMinor(p.price, cur),
         options: p.options.map((o) => o.values.map((v) => toMinor(v.price || 0, cur))),
         compareAt: p.compareAt ? toMinor(p.compareAt, cur) : 0,
+        max: ws ? MAX_QTY_WHOLESALE : MAX_QTY,
+        // Volume prices for the quantity chosen here; "{price}" is filled in by shop.js.
+        tiers: ws && ws.cart ? ws.tiers.map((x) => ({ min: x.min, price: toMinor(x.price, cur), note: t('cart.volume', { qty: ctx.units(ws.unit, x.min) }) })) : [],
       },
     },
   });

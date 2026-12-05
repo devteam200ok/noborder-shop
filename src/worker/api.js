@@ -2,6 +2,7 @@
 // a Pages Function (functions/api/[[path]].js). There is no database: prices
 // come from /data/shop.json (built from your shop files), payments are kept
 // by Stripe or PayPal, and order notices go to Telegram or a webhook.
+// Wholesale quotes come from /data/quotes/<id>.json, built from shop/quotes/.
 //
 // Secrets (Cloudflare → your Worker → Settings → Variables and Secrets):
 //   STRIPE_SECRET_KEY      sk_live_… / rk_live_… (or _test_ keys while testing)
@@ -13,7 +14,7 @@
 //   TELEGRAM_CHAT_ID       optional, your chat ID with the bot
 //   NOTIFY_WEBHOOK_URL     optional, Discord / Slack / ntfy / any JSON webhook
 
-import { priceOrder, orderRef, toMinor, formatMoney, paypalValue, paypalDecimals, paypalSupports } from '../shared/order.js';
+import { priceOrder, orderRef, toMinor, formatMoney, paypalValue, paypalDecimals, paypalSupports, quoteTotals, quoteDue, partAmount, unitText, toBase64Url, isDay, CUSTOM, INCOTERMS, QUOTE_PARTS, MAX_RFQ_ROWS, MAX_RFQ_QTY } from '../shared/order.js';
 
 const MAX_BODY = 32 * 1024;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -48,6 +49,22 @@ async function loadShop(request, env) {
 }
 
 const prefixFor = (shop, lang) => (lang === shop.lang ? '' : '/' + lang.toLowerCase());
+const hasChannel = (env) => !!((clean(env.TELEGRAM_BOT_TOKEN) && String(env.TELEGRAM_CHAT_ID || '').trim()) || /^https:\/\//.test(String(env.NOTIFY_WEBHOOK_URL || '').trim()));
+const utcToday = () => new Date().toISOString().slice(0, 10);
+function displayNames(lang, type) {
+  try {
+    const d = new Intl.DisplayNames([lang], { type });
+    return (c) => { try { return d.of(c) || c; } catch { return c; } };
+  } catch { return (c) => c; }
+}
+
+// A quotation as built by src/build.mjs: only what a payment needs.
+async function loadQuote(request, env, id) {
+  if (!/^[a-z0-9]{12}$/.test(String(id || ''))) throw new ApiError('quote', 404);
+  const res = await env.ASSETS.fetch(new Request(new URL(`/data/quotes/${id}.json`, request.url)));
+  if (!res.ok) throw new ApiError('quote', 404);
+  try { return await res.json(); } catch { throw new ApiError('quote', 404); }
+}
 const T = (shop, key, vars) => {
   let s = (shop.t && shop.t[key]) || key;
   if (vars) s = s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
@@ -81,6 +98,9 @@ export async function handleApi(request, env, ctx) {
       case '/api/paypal/capture': return await paypalCapture(request, env, ctx, body);
       case '/api/translate': return await translate(request, env, body);
       case '/api/notify/test': return await notifyTest(request, env);
+      case '/api/rfq': return await rfq(request, env, body);
+      case '/api/quote/pay': return await quotePay(request, env, body);
+      case '/api/quote/notify': return await quoteNotify(request, env, body);
       default: return json({ error: 'not_found' }, 404);
     }
   } catch (e) {
@@ -102,6 +122,8 @@ async function config(request, env, url) {
     stripe: { ready: stripeReady, test: stripeReady && sk.includes('_test_'), key: stripeKey },
     paypal: { ready: ppReady, sandbox: ppReady && (env.PAYPAL_ENV === 'sandbox' || PAYPAL_SEEN === 'sandbox'), keys: ppKeys, currency: paypalSupports(shop.currency) },
     notify: { telegram: !!(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID), webhook: /^https:\/\//.test(String(env.NOTIFY_WEBHOOK_URL || '').trim()) },
+    // Quote requests are sent to the seller's notification channel.
+    rfq: !!shop.wholesale && hasChannel(env),
     translate: !!env.AI,
     country: (request.cf && request.cf.country) || '',
     build: shop.build,
@@ -258,18 +280,22 @@ async function stripeConfirm(request, env, ctx, b) {
   if (!s.metadata || !s.metadata.nb_ref) throw new ApiError('session', 404);
   const paid = s.status === 'complete' && (s.payment_status === 'paid' || s.payment_status === 'no_payment_required');
   const pending = s.status === 'complete' && s.payment_status === 'unpaid';
-  if (paid) ctx.waitUntil(stripeNoticeOnce(env, shop, s));
-  return json({ paid, pending, ref: s.metadata.nb_ref, total: s.amount_total, currency: String(s.currency || '').toUpperCase() });
+  if (paid) ctx.waitUntil(stripeNoticeOnce(request, env, shop, s));
+  return json({ paid, pending, ref: s.metadata.nb_ref, total: s.amount_total, currency: String(s.currency || '').toUpperCase(), quote: s.metadata.nb_quote || undefined, part: s.metadata.nb_part || undefined });
 }
 
 // Sends the "paid" notice once: the PaymentIntent remembers that it was sent.
-async function stripeNoticeOnce(env, shop, s) {
+async function stripeNoticeOnce(request, env, shop, s) {
   const pi = s.payment_intent && typeof s.payment_intent === 'object' ? s.payment_intent : null;
   if (pi && pi.metadata && pi.metadata.nb_notified) return;
   if (pi) {
     try { await stripe(env, `payment_intents/${pi.id}`, { metadata: { nb_notified: '1' } }); } catch (e) { console.error('could not mark payment as notified', e.message); }
   }
-  await notify(env, shop, stripeNotice(shop, s, pi));
+  const m = s.metadata || {};
+  const text = m.nb_quote
+    ? quoteNotice(shop, await quoteForNotice(request, env, m.nb_quote, m.nb_ref), m.nb_part, s.amount_total, String(s.currency || shop.currency).toUpperCase(), 'stripe', noticeOrigin(request, shop), s.livemode ? '' : ' (TEST)')
+    : stripeNotice(shop, s, pi);
+  await notify(env, shop, text);
 }
 
 function stripeNotice(shop, s, pi) {
@@ -331,7 +357,7 @@ async function stripeWebhook(request, env, ctx) {
     if (obj && obj.metadata && obj.metadata.nb_ref && (obj.payment_status === 'paid' || obj.payment_status === 'no_payment_required')) {
       const shop = await loadShop(request, env);
       const full = await stripe(env, `checkout/sessions/${obj.id}?expand[]=payment_intent&expand[]=line_items`, null, { method: 'GET' });
-      ctx.waitUntil(stripeNoticeOnce(env, shop, full));
+      ctx.waitUntil(stripeNoticeOnce(request, env, shop, full));
     }
   }
   return json({ received: true });
@@ -467,10 +493,21 @@ async function paypalCapture(request, env, ctx, b) {
   const pu = (o.purchase_units || [])[0] || {};
   const cap = ((pu.payments && pu.payments.captures) || [])[0];
   const status = (cap && cap.status) || o.status;
-  const [ref] = String(pu.custom_id || pu.invoice_id || '').split('|');
   const paid = status === 'COMPLETED';
   const pending = status === 'PENDING';
   const value = Number((cap && cap.amount && cap.amount.value) || (pu.amount && pu.amount.value) || 0);
+  // A quotation payment: custom_id is "nbq|<quote id>|<part>".
+  const [kind, qid, part] = String(pu.custom_id || '').split('|');
+  if (kind === 'nbq' && QUOTE_PARTS.includes(part)) {
+    const cur = (cap && cap.amount && cap.amount.currency_code) || (pu.amount && pu.amount.currency_code) || shop.currency;
+    const total = toMinor(value, cur);
+    const qref = String(pu.invoice_id || '').replace(new RegExp(`-${part}$`), '');
+    if (fresh && (paid || pending)) {
+      ctx.waitUntil(quoteForNotice(request, env, qid, qref).then((q) => notify(env, shop, quoteNotice(shop, q, part, total, cur, paid ? 'paypal' : 'paypalPending', noticeOrigin(request, shop), PAYPAL_SEEN === 'sandbox' ? ' (SANDBOX)' : ''))));
+    }
+    return json({ paid, pending, ref: qref, total, currency: cur, quote: qid, part });
+  }
+  const [ref] = String(pu.custom_id || pu.invoice_id || '').split('|');
   if (fresh && (paid || pending) && ref) ctx.waitUntil(notify(env, shop, paypalNotice(shop, o, pu, paid)));
   return json({ paid, pending, ref, total: toMinor(value, shop.currency), currency: shop.currency });
 }
@@ -491,6 +528,204 @@ function paypalNotice(shop, o, pu, paid) {
   if (a) out.push(`${T(shop, 'checkout.address')}: ${[a.address_line_1, a.address_line_2, a.admin_area_2, [a.admin_area_1, a.postal_code].filter(Boolean).join(' '), a.country_code].filter(Boolean).join(', ')}`);
   if (note) out.push(`${T(shop, 'checkout.note')}: ${note}`);
   return out.join('\n');
+}
+
+// ---------------------------------------------------------------- wholesale: quote requests
+// A buyer asks for a quotation. Nothing is stored: the request goes to the
+// seller's notification channel, with a link that opens a prefilled quote in
+// the admin. The link carries no email address or phone number.
+async function rfq(request, env, b) {
+  // Bots that fill the hidden field get a normal-looking answer and nothing else.
+  if (b.website) return json({ ref: `R-${orderRef()}` });
+  const shop = await loadShop(request, env);
+  if (!shop.wholesale) throw new ApiError('off', 404);
+  const lang = shop.langs.includes(b.lang) ? b.lang : shop.lang;
+  const rows = Array.isArray(b.items) ? b.items : [];
+  if (!rows.length || rows.length > MAX_RFQ_ROWS) throw new ApiError('items');
+  const items = [];
+  for (const it of rows) {
+    const id = String((it && it.id) || '');
+    const p = Object.prototype.hasOwnProperty.call(shop.products, id) ? shop.products[id] : null;
+    if (!p) throw new ApiError('items', 409);
+    const qty = Number(it.qty);
+    if (!(Number.isInteger(qty) && qty >= 1 && qty <= MAX_RFQ_QTY)) throw new ApiError('items');
+    if (p.wholesale && qty < (p.moq || 1)) { const e = new ApiError('moq'); e.detail = id; throw e; }
+    const sel = Array.isArray(it.opt) ? it.opt : [];
+    // -1: the buyer has not decided yet (for example the colour).
+    const opt = (p.options || []).map((o, i) => { const v = Number(sel[i]); return Number.isInteger(v) && v >= 0 && v < o.values.length ? v : -1; });
+    items.push({ id, qty, opt });
+  }
+  const bb = b.buyer || {};
+  const buyer = { name: str(bb.name, 100), company: str(bb.company, 100), email: str(bb.email, 120), phone: str(bb.phone, 60) };
+  if (!buyer.name) throw new ApiError('buyer');
+  if (buyer.email && !EMAIL.test(buyer.email)) throw new ApiError('email');
+  if (!buyer.email && !buyer.phone) throw new ApiError('contact');
+  const country = /^[A-Z]{2}$/.test(b.country || '') ? b.country : '';
+  if (!country) throw new ApiError('country');
+  const req = {
+    ref: `R-${orderRef()}`,
+    lang,
+    items,
+    buyer,
+    country,
+    custom: [...new Set((Array.isArray(b.custom) ? b.custom : []).filter((c) => CUSTOM.includes(c)))],
+    sample: b.sample === true,
+    date: isDay(b.date) ? b.date : '',
+    terms: INCOTERMS.includes(b.terms) ? b.terms : '',
+    // Cut by characters, not UTF-16 units, so an emoji is never split.
+    notes: [...str(b.notes, 4000)].slice(0, 1000).join(''),
+  };
+  // Without a channel the page shows the request as a chat message instead.
+  if (!hasChannel(env)) return json({ error: 'no_channel', ref: req.ref }, 503);
+  const r = await notify(env, shop, rfqNotice(shop, req, noticeOrigin(request, shop)));
+  if (!r.sent) return json({ error: 'not_sent', ref: req.ref }, 502);
+  return json({ ref: req.ref });
+}
+
+const noticeOrigin = (request, shop) => shop.url || new URL(request.url).origin;
+
+// Seller notice in the shop's language. The admin link comes first, so a
+// long note can only shorten the end of the message.
+function rfqNotice(shop, q, origin) {
+  const L = shop.lang;
+  const tr = (k, v) => T(shop, k, v);
+  const region = displayNames(L, 'region');
+  const language = displayNames(L, 'language');
+  const payload = { ref: q.ref, lang: q.lang, buyer: { name: q.buyer.name, company: q.buyer.company, country: q.country }, items: q.items, custom: q.custom, sample: q.sample, date: q.date, terms: q.terms, notes: [...q.notes].slice(0, 200).join('') };
+  let link = `${origin}/admin/#rfq=${toBase64Url(JSON.stringify(payload))}`;
+  if (link.length > 1800) link = `${origin}/admin/#rfq=${toBase64Url(JSON.stringify({ ...payload, notes: '' }))}`;
+  const out = [tr('notify.rfq', { ref: q.ref }), tr('notify.rfqAdmin', { url: link }), ''];
+  for (const it of q.items) {
+    const p = shop.products[it.id];
+    const opt = (p.options || []).map((o, i) => (it.opt[i] >= 0 ? `${pick(o.name, L, L)}: ${pick(o.values[it.opt[i]].name, L, L)}` : '')).filter(Boolean).join(', ');
+    out.push(`• ${pick(p.name, L, L)}${opt ? ` (${opt})` : ''} × ${unitText(shop.units, L, (p.wholesale && p.unit) || 'piece', it.qty)}`);
+  }
+  if (q.custom.length) out.push(`${tr('rfq.msg.custom')}: ${q.custom.map((c) => tr(`ws.custom.${c}`)).join(', ')}`);
+  if (q.sample) out.push(tr('rfq.msg.sample'));
+  if (q.date) out.push(`${tr('rfq.msg.date')}: ${q.date}`);
+  out.push(`${tr('rfq.msg.country')}: ${region(q.country)} (${q.country})`);
+  if (q.terms) out.push(`${tr('rfq.msg.terms')}: ${q.terms}`);
+  out.push('', `${tr('rfq.msg.name')}: ${q.buyer.name}`);
+  if (q.buyer.company) out.push(`${tr('rfq.msg.company')}: ${q.buyer.company}`);
+  if (q.buyer.email) out.push(`${tr('rfq.msg.email')}: ${q.buyer.email}`);
+  if (q.buyer.phone) out.push(`${tr('rfq.msg.phone')}: ${q.buyer.phone}`);
+  out.push(`${tr('rfq.msg.lang')}: ${language(q.lang)} (${q.lang})`);
+  if (q.notes) out.push('', `${tr('rfq.msg.notes')}:`, q.notes);
+  return out.join('\n');
+}
+
+// ---------------------------------------------------------------- wholesale: quote payments
+// The buyer pays a part of a quotation (deposit, balance or the full amount).
+// The amount is always calculated here from the built quote file.
+async function quotePay(request, env, b) {
+  const shop = await loadShop(request, env);
+  const q = await loadQuote(request, env, b.id);
+  const part = String(b.part || '');
+  const method = String(b.method || '');
+  if (!QUOTE_PARTS.includes(part)) throw new ApiError('part');
+  if (!['stripe', 'paypal'].includes(method) || !shop.payments[method]) throw new ApiError('method');
+  if (!quoteDue(q, utcToday()).includes(part)) throw new ApiError('not_due', 409);
+  const amount = partAmount(quoteTotals(q, q.currency), part);
+  if (!(Number.isInteger(amount) && amount > 0)) throw new ApiError('not_due', 409);
+  const own = (o, k) => !!o && typeof o === 'object' && Object.prototype.hasOwnProperty.call(o, k);
+  const lang = own(q.paths, b.lang) && typeof q.paths[b.lang] === 'string' ? b.lang : q.lang;
+  const page = new URL(request.url).origin + ((own(q.paths, lang) && q.paths[lang]) || `/q/${q.id}/`);
+  const label = (own(q.labels, lang) && q.labels[lang] && q.labels[lang][part]) || `${q.ref} (${part})`;
+  const o = { part, amount, lang, page, label };
+  return json({ redirect: method === 'stripe' ? await stripeQuoteSession(env, shop, q, o) : await paypalQuoteOrder(env, shop, q, o) });
+}
+
+async function stripeQuoteSession(env, shop, q, o) {
+  if (!/^(sk|rk)_(live|test)_/.test(clean(env.STRIPE_SECRET_KEY))) throw new ApiError('method');
+  const meta = { nb_quote: q.id, nb_part: o.part, nb_ref: q.ref };
+  // Same quote, part, amount and language within 24 hours: Stripe returns the
+  // same session (idempotency key), so a second click cannot start a second payment.
+  const session = await stripe(env, 'checkout/sessions', {
+    mode: 'payment',
+    client_reference_id: `${q.ref}-${o.part}`.slice(0, 200),
+    success_url: `${o.page}?paid=${o.part}&session_id={CHECKOUT_SESSION_ID}`,
+    cancel_url: `${o.page}?canceled=1`,
+    locale: (shop.locales[o.lang] && shop.locales[o.lang].stripe) || 'auto',
+    line_items: [{ quantity: 1, price_data: { currency: q.currency.toLowerCase(), unit_amount: o.amount, product_data: { name: o.label } } }],
+    metadata: { ...meta, nb_lang: o.lang },
+    payment_intent_data: { description: `${shop.name} ${q.ref}`.slice(0, 300), metadata: meta },
+  }, { idem: `nbq-${q.id}-${o.part}-${o.amount}-${o.lang}` });
+  return session.url;
+}
+
+async function paypalQuoteOrder(env, shop, q, o) {
+  const cur = q.currency;
+  if (!paypalSupports(cur)) throw new ApiError('currency');
+  const value = paypalValue(o.amount, cur);
+  const body = (locale) => ({
+    intent: 'CAPTURE',
+    purchase_units: [{
+      reference_id: 'default',
+      invoice_id: `${q.ref}-${o.part}`.slice(0, 127),
+      custom_id: `nbq|${q.id}|${o.part}`,
+      description: `${shop.name} ${q.ref}`.slice(0, 127),
+      amount: { currency_code: cur, value, breakdown: { item_total: { currency_code: cur, value } } },
+      items: [{ name: o.label.slice(0, 127), quantity: '1', unit_amount: { currency_code: cur, value }, category: 'PHYSICAL_GOODS' }],
+    }],
+    payment_source: {
+      paypal: {
+        experience_context: {
+          brand_name: shop.name.slice(0, 127),
+          locale,
+          shipping_preference: 'NO_SHIPPING',
+          user_action: 'PAY_NOW',
+          return_url: `${o.page}?pp=${o.part}`,
+          cancel_url: `${o.page}?canceled=1`,
+        },
+      },
+    },
+  });
+  const locale = (shop.locales[o.lang] && shop.locales[o.lang].paypal) || undefined;
+  let res;
+  try {
+    res = await paypal(env, '/v2/checkout/orders', body(locale), { idem: `nbq-${q.id}-${o.part}-${orderRef()}` });
+  } catch (e) {
+    if (e.status !== 422 || !locale) throw e;
+    res = await paypal(env, '/v2/checkout/orders', body(undefined), { idem: `nbq-${q.id}-${o.part}-${orderRef()}` });
+  }
+  const link = (res.links || []).find((l) => l.rel === 'payer-action' || l.rel === 'approve');
+  if (!link) throw new ApiError('paypal', 502);
+  return link.href;
+}
+
+// "I have sent the payment": the buyer says they paid by bank transfer.
+async function quoteNotify(request, env, b) {
+  const shop = await loadShop(request, env);
+  const q = await loadQuote(request, env, b.id);
+  const part = String(b.part || '');
+  if (!QUOTE_PARTS.includes(part) || b.method !== 'bank') throw new ApiError('part');
+  if (!shop.payments.bank) throw new ApiError('method');
+  if (!quoteDue(q, utcToday()).includes(part)) throw new ApiError('not_due', 409);
+  if (!hasChannel(env)) return json({ error: 'no_channel' }, 503);
+  const amount = partAmount(quoteTotals(q, q.currency), part);
+  const r = await notify(env, shop, quoteNotice(shop, q, part, amount, q.currency, 'bank', noticeOrigin(request, shop)));
+  return json({ sent: r.sent > 0 });
+}
+
+// The quote file for a notice; the notice still goes out if it cannot be read.
+async function quoteForNotice(request, env, id, ref) {
+  try { return await loadQuote(request, env, id); } catch { return { id, ref, deposit: 0 }; }
+}
+
+function quoteNotice(shop, q, part, amount, currency, method, origin, extra = '') {
+  const key = { stripe: 'notify.quoteStripe', paypal: 'notify.quotePaypal', paypalPending: 'notify.quotePaypalPending', bank: 'notify.quoteBank' }[method];
+  let pct = String(q.deposit || 0);
+  try { pct = new Intl.NumberFormat(shop.lang).format(q.deposit || 0); } catch { /* keep */ }
+  const name = T(shop, `quote.part.${part}`, { pct });
+  const path = (q.paths && q.paths[shop.lang]) || `/q/${q.id}/`;
+  return [
+    `${T(shop, 'notify.quote', { ref: q.ref })}${q.title ? ` — ${q.title}` : ''}`,
+    T(shop, key, { part: name }) + extra,
+    '',
+    T(shop, 'notify.amount', { amount: formatMoney(amount, currency, shop.lang) }),
+    T(shop, 'notify.quoteLink', { url: origin + path }),
+    T(shop, 'notify.quoteRecord'),
+  ].join('\n');
 }
 
 // ---------------------------------------------------------------- notifications

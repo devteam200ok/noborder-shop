@@ -16,8 +16,9 @@ A free online shop you run yourself. It works on Cloudflare's free plan, needs n
   - Bank transfer or QR payment (PromptPay, UPI, PIX, your bank's QR), with your details shown after the order.
   - Cash on delivery.
   - Order by message: the order is written into WhatsApp, LINE, Telegram, Messenger, email and other apps, so you can sell in any country.
+- Wholesale, for selling larger quantities across borders: volume prices that can apply in the cart, minimum orders, samples, production time, a quote request form, and quotations with a page in the buyer's language, deposit and balance payments, production photos and printable proforma invoice, commercial invoice and packing list.
 - Reputation that buyers can check: your Google Maps rating, your Facebook page, featured reviews with links to the originals, and a "write a review" link after each order.
-- Order notifications to Telegram, Discord, Slack or any webhook.
+- Order and quote request notifications to Telegram, Discord, Slack or any webhook.
 - A web admin at `/admin` for products, photos, prices, shipping zones, payments, reviews, policies and languages. It saves to your GitHub repository, and the shop rebuilds itself.
 - A message translator in the admin, so you can read and answer customers in their language.
 - Search-friendly pages: one URL per language with hreflang, a sitemap, product structured data and share previews.
@@ -69,8 +70,8 @@ Turn payment methods on or off in the admin (**Payments**). Keys are never store
 | `STRIPE_SECRET_KEY` | Stripe secret key, or a restricted key with **Checkout Sessions: Write** and **PaymentIntents: Write**. Test keys show a test-mode notice to buyers. |
 | `STRIPE_WEBHOOK_SECRET` | Optional. If you add a Stripe webhook for `https://<your-shop>/api/stripe/webhook` (event `checkout.session.completed`), you are notified even if the buyer closes the page after paying. |
 | `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET` | A PayPal REST app from [developer.paypal.com](https://developer.paypal.com/dashboard/applications/live). Live or sandbox is detected automatically (`PAYPAL_ENV` can force it). |
-| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Order notifications in Telegram. The admin helps you find the chat ID. |
-| `NOTIFY_WEBHOOK_URL` | Order notifications to Discord, Slack, ntfy or any URL that accepts JSON. |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Order and quote request notifications in Telegram. The admin helps you find the chat ID. |
+| `NOTIFY_WEBHOOK_URL` | Order and quote request notifications to Discord, Slack, ntfy or any URL that accepts JSON. |
 
 Stripe accounts are available to businesses in about 46 countries and PayPal in more than 200 markets. Bank transfer, cash on delivery and chat orders work everywhere.
 
@@ -89,8 +90,9 @@ Stripe accounts are available to businesses in about 46 countries and PayPal in 
 
 ```
 shop/
-  settings.json        shop name, languages, currency, contacts, payments, shipping, reviews, policies
+  settings.json        shop name, languages, currency, contacts, payments, shipping, reviews, policies, wholesale
   products/*.json      one file per product; the file name is the web address
+  quotes/*.json        wholesale quotations made in the admin; the file name is the secret part of the quote link
   images/              photos (the admin adds a small version "*.sm.webp" for product grids)
 locales/*.json         52 language packs
 src/                   build script, page templates, styles, browser code, checkout Worker
@@ -115,6 +117,34 @@ A product file looks like this. Texts can be a plain string or one value per lan
 
 Full reference: [nobordermarket.org/docs/files](https://www.nobordermarket.org/docs/files/).
 
+## Wholesale
+
+Turn on **Wholesale** in **Admin → Shop details** to sell larger quantities, for example 20 hammocks from a workshop in Cambodia to a campsite in Korea.
+
+- **Product pages** show volume prices, the minimum order, a sample price, production time, capacity and what can be customized. Volume prices can apply automatically in the cart: the quantity of a product counts across all its options.
+- **Quote requests**: buyers fill in the form at `/quote/`. You get the request as a notification with a link that opens a ready-made quote in the admin. If no notification channel is set up, the buyer sends the request to you by chat instead.
+- **Quotes** are files in `shop/quotes/`, made in the admin. Each one has a page at `/q/<random id>/` in the buyer's language, with a link to yours: items, delivery terms, production progress with photos and tracking numbers, and what can be paid now (a deposit and the balance, or the full amount) by Stripe, PayPal or bank transfer. You record received payments in the admin.
+- **Documents**: a printable proforma invoice, commercial invoice and packing list for each quote, with labels in both languages.
+- **Ask in your language**: product and quote pages link to [NoBorder Talk](https://talk.nobordermarket.org), a free phrasebook for trade messages in 52 languages, already set to the buyer's and your language.
+- **Privacy**: quote pages are not indexed and open only with their link. Your repository may be public, so a quote file keeps only the buyer's name, company and country, never an email address, phone number or street address.
+
+A product's wholesale details:
+
+```json
+"wholesale": {
+  "unit": "piece",
+  "moq": 10,
+  "tiers": [ { "min": 10, "price": 32 }, { "min": 50, "price": 27 } ],
+  "cart": true,
+  "sample": 45,
+  "leadTime": [3, "week"],
+  "capacity": [40, "week"],
+  "custom": ["color", "logo"]
+}
+```
+
+Guide: [nobordermarket.org/docs/wholesale](https://www.nobordermarket.org/docs/wholesale/).
+
 ## Languages
 
 The shop and the admin are available in: English, Español, Português, Français, Deutsch, Italiano, Nederlands, Polski, Română, Čeština, Magyar, Ελληνικά, Svenska, Dansk, Suomi, Norsk bokmål, Русский, Українська, Български, Türkçe, العربية, עברית, فارسی, اردو, हिन्दी, বাংলা, தமிழ், తెలుగు, मराठी, नेपाली, සිංහල, Bahasa Indonesia, Bahasa Melayu, Filipino, ไทย, Tiếng Việt, ខ្មែរ, ລາວ, မြန်မာ, 简体中文, 繁體中文, 日本語, 한국어, Монгол, Қазақ тілі, Oʻzbekcha, ქართული, Kiswahili, አማርኛ, Hausa, Yorùbá, isiZulu.
@@ -127,7 +157,7 @@ Your data lives in `shop/`; everything else is the shop software. To update, cop
 
 ## Security
 
-- Prices are always recalculated on the server from your files.
+- Prices are always recalculated on the server from your files, including volume prices and quote payments.
 - Payment keys live only in Cloudflare secrets. Card details are entered on Stripe or PayPal, never on your shop.
 - The admin uses your GitHub token from your own browser and sends it only to GitHub and to your shop's own API. Use a fine-grained token limited to your shop repository.
 - Pages are served with a strict Content Security Policy and no third-party scripts. Google and Facebook embeds load only on the About page. If you turn on Cloudflare Web Analytics (cookie-free visit counts) for your domain, the policy allows it.

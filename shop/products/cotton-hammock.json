@@ -1,0 +1,150 @@
+{
+  "name": {
+    "en": "Handwoven Cotton Hammock",
+    "ar": "أرجوحة شبكية قطنية منسوجة يدويًا",
+    "es": "Hamaca de algodón tejida a mano",
+    "fr": "Hamac en coton tissé main",
+    "id": "Hammock Katun Tenun Tangan",
+    "ja": "手織りコットンハンモック",
+    "ko": "손으로 짠 면 해먹",
+    "pt": "Rede de algodão tecida à mão",
+    "th": "เปลญวนผ้าฝ้ายทอมือ",
+    "vi": "Võng cotton dệt tay",
+    "zh-Hans": "手工编织棉质吊床",
+    "de": "Handgewebte Baumwoll-Hängematte"
+  },
+  "price": 45,
+  "category": "textiles",
+  "images": [
+    "images/products/cotton-hammock-1.webp",
+    "images/products/cotton-hammock-2.webp"
+  ],
+  "description": {
+    "en": "Woven by hand on a wooden loom from thick, soft cotton yarn, with braided end cords. Strong, breathable and easy to wash.\n\n- Body 200 × 150 cm, 330 cm long with the cords\n- Holds up to 150 kg\n- Two hanging ropes included\n- Machine wash cold, dry in the shade",
+    "ar": "منسوجة يدويًا على نول خشبي من خيوط قطنية سميكة وناعمة، مع حبال مضفورة عند الطرفين. متينة وجيدة التهوية وسهلة الغسل.\n\n- مساحة النسيج 200 × 150 cm، وطولها مع الحبال 330 cm\n- تتحمّل حتى 150 kg\n- يأتي معها حبلان للتعليق\n- تُغسل في الغسالة بماء بارد وتُجفَّف في الظل",
+    "es": "Tejida a mano en un telar de madera con hilo de algodón grueso y suave, con cordones trenzados en los extremos. Resistente, transpirable y fácil de lavar.\n\n- Cuerpo de 200 × 150 cm, 330 cm de largo con los cordones\n- Soporta hasta 150 kg\n- Incluye dos cuerdas para colgar\n- Lavar a máquina en frío y secar a la sombra",
+    "fr": "Tissé à la main sur un métier en bois avec un fil de coton épais et doux, avec des cordons tressés aux extrémités. Solide, respirant et facile à laver.\n\n- Toile de 200 × 150 cm, 330 cm de long avec les cordons\n- Supporte jusqu’à 150 kg\n- Deux cordes de suspension incluses\n- Lavage en machine à froid, séchage à l’ombre",
+    "id": "Ditenun dengan tangan di alat tenun kayu dari benang katun yang tebal dan lembut, dengan tali kepang di kedua ujungnya. Kuat, sejuk, dan mudah dicuci.\n\n- Badan 200 × 150 cm, panjang 330 cm termasuk tali\n- Menahan beban hingga 150 kg\n- Termasuk dua tali gantung\n- Cuci mesin dengan air dingin, jemur di tempat teduh",
+    "ja": "太くやわらかな綿糸を木製の織機で一枚ずつ手織りし、両端に編み込みのコードを付けました。丈夫で通気性がよく、洗濯も簡単です。\n\n- 本体 200 × 150 cm、コードを含む全長 330 cm\n- 耐荷重 150 kg\n- 吊り下げ用ロープ 2本付き\n- 洗濯機で冷水洗い、陰干し",
+    "ko": "굵고 부드러운 면사를 나무 베틀로 한 장씩 손으로 짜고, 양 끝에 꼬아 만든 끈을 달았습니다. 튼튼하고 통기성이 좋으며 세탁도 쉽습니다.\n\n- 본체 200 × 150 cm, 끈 포함 전체 길이 330 cm\n- 최대 150 kg까지 지탱\n- 걸이용 로프 2개 포함\n- 찬물로 세탁기 사용 가능, 그늘에서 건조",
+    "pt": "Tecida à mão em tear de madeira com fio de algodão grosso e macio, com cordões trançados nas pontas. Resistente, respirável e fácil de lavar.\n\n- Corpo de 200 × 150 cm, 330 cm de comprimento com os cordões\n- Suporta até 150 kg\n- Acompanha duas cordas para pendurar\n- Lavar na máquina em água fria e secar à sombra",
+    "th": "ทอมือด้วยกี่ไม้จากเส้นด้ายฝ้ายเนื้อหนาและนุ่ม พร้อมเชือกถักที่ปลายทั้งสองข้าง แข็งแรง ระบายอากาศดี และซักง่าย\n\n- ตัวเปลขนาด 200 × 150 cm ยาวรวมเชือก 330 cm\n- รับน้ำหนักได้สูงสุด 150 kg\n- มีเชือกสำหรับแขวน 2 เส้น\n- ซักเครื่องด้วยน้ำเย็น ตากในที่ร่ม",
+    "vi": "Dệt tay trên khung cửi gỗ từ sợi cotton dày và mềm, hai đầu có dây tết. Chắc chắn, thoáng khí và dễ giặt.\n\n- Thân võng 200 × 150 cm, dài 330 cm tính cả dây\n- Chịu tải đến 150 kg\n- Kèm hai dây treo\n- Giặt máy bằng nước lạnh, phơi trong bóng râm",
+    "zh-Hans": "用粗而柔软的棉纱在木织机上手工织成，两端配有编织绳。结实透气，易于清洗。\n\n- 主体 200 × 150 cm，含绳总长 330 cm\n- 承重可达 150 kg\n- 附两根悬挂绳\n- 可冷水机洗，阴凉处晾干",
+    "de": "Von Hand auf einem Holzwebstuhl aus dickem, weichem Baumwollgarn gewebt, mit geflochtenen Endschnüren. Stabil, atmungsaktiv und leicht zu waschen.\n\n- Liegefläche 200 × 150 cm, mit Schnüren 330 cm lang\n- Trägt bis zu 150 kg\n- Zwei Aufhängeseile inklusive\n- Kalt in der Maschine waschen, im Schatten trocknen"
+  },
+  "options": [
+    {
+      "name": {
+        "en": "Colour",
+        "ar": "اللون",
+        "es": "Color",
+        "fr": "Couleur",
+        "id": "Warna",
+        "ja": "カラー",
+        "ko": "색상",
+        "pt": "Cor",
+        "th": "สี",
+        "vi": "Màu sắc",
+        "zh-Hans": "颜色",
+        "de": "Farbe"
+      },
+      "values": [
+        {
+          "name": {
+            "en": "Forest green",
+            "ar": "أخضر داكن",
+            "es": "Verde bosque",
+            "fr": "Vert forêt",
+            "id": "Hijau hutan",
+            "ja": "フォレストグリーン",
+            "ko": "포레스트 그린",
+            "pt": "Verde-floresta",
+            "th": "เขียวป่า",
+            "vi": "Xanh rừng",
+            "zh-Hans": "森林绿",
+            "de": "Waldgrün"
+          },
+          "price": 0
+        },
+        {
+          "name": {
+            "en": "Natural",
+            "ar": "طبيعي",
+            "es": "Natural",
+            "fr": "Naturel",
+            "id": "Alami",
+            "ja": "ナチュラル",
+            "ko": "내추럴",
+            "pt": "Natural",
+            "th": "สีธรรมชาติ",
+            "vi": "Màu mộc",
+            "zh-Hans": "本色",
+            "de": "Natur"
+          },
+          "price": 0
+        },
+        {
+          "name": {
+            "en": "Indigo",
+            "ar": "نيلي",
+            "es": "Índigo",
+            "fr": "Indigo",
+            "id": "Indigo",
+            "ja": "藍色",
+            "ko": "인디고",
+            "pt": "Índigo",
+            "th": "คราม",
+            "vi": "Xanh chàm",
+            "zh-Hans": "靛蓝",
+            "de": "Indigo"
+          },
+          "price": 0
+        }
+      ]
+    }
+  ],
+  "wholesale": {
+    "unit": "piece",
+    "moq": 10,
+    "tiers": [
+      {
+        "min": 10,
+        "price": 32
+      },
+      {
+        "min": 50,
+        "price": 27
+      }
+    ],
+    "cart": true,
+    "sample": 45,
+    "leadTime": [
+      3,
+      "week"
+    ],
+    "capacity": [
+      40,
+      "week"
+    ],
+    "custom": [
+      "color",
+      "logo"
+    ],
+    "note": {
+      "en": "We can dye the cotton in your colour and sew your woven logo label on each hammock. Packed 10 to a carton.",
+      "ar": "يمكننا صبغ القطن باللون الذي تختاره وخياطة ملصق منسوج يحمل شعارك على كل أرجوحة. تُعبّأ كل 10 قطع في كرتونة واحدة.",
+      "es": "Podemos teñir el algodón en tu color y coser tu etiqueta tejida con logotipo en cada hamaca. Se embalan de 10 en 10 por caja.",
+      "fr": "Nous pouvons teindre le coton dans votre couleur et coudre votre étiquette tissée avec logo sur chaque hamac. Emballés par 10 dans un carton.",
+      "id": "Kami bisa mewarnai katun sesuai warna Anda dan menjahit label tenun berlogo Anda di setiap hammock. Dikemas 10 buah per karton.",
+      "ja": "ご希望の色に綿を染め、各ハンモックにロゴ入りの織りネームを縫い付けることができます。1カートンに10枚入りで梱包します。",
+      "ko": "원하시는 색으로 면을 염색하고, 해먹마다 로고 직조 라벨을 달아 드릴 수 있습니다. 한 상자에 10개씩 포장합니다.",
+      "pt": "Podemos tingir o algodão na sua cor e costurar a sua etiqueta tecida com logotipo em cada rede. Embaladas em caixas de 10.",
+      "th": "เราย้อมฝ้ายเป็นสีที่คุณต้องการ และเย็บป้ายทอโลโก้ของคุณติดบนเปลทุกผืนได้ บรรจุกล่องละ 10 ผืน",
+      "vi": "Chúng tôi có thể nhuộm cotton theo màu của bạn và may nhãn dệt logo của bạn lên từng chiếc võng. Đóng gói 10 chiếc mỗi thùng.",
+      "zh-Hans": "可按您需要的颜色染棉，并在每张吊床上缝上您的织唛标签。每箱装 10 张。",
+      "de": "Wir färben die Baumwolle in Ihrer Farbe und nähen Ihr gewebtes Logo-Etikett an jede Hängematte. Verpackt zu 10 Stück pro Karton."
+    }
+  },
+  "order": 3
+}

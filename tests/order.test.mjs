@@ -1,7 +1,7 @@
 // Prices, shipping and money formatting (src/shared/order.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { priceOrder, toMinor, fromMinor, paypalValue, formatMoney, findZone } from '../src/shared/order.js';
+import { priceOrder, toMinor, fromMinor, paypalValue, formatMoney, findZone, maxQty, MAX_QTY, MAX_QTY_WHOLESALE, tierFor, lineMinor, quoteTotals, quoteDue, unitText, unitName, quoteId, toBase64Url, fromBase64Url, isDay } from '../src/shared/order.js';
 
 const shop = {
   currency: 'USD',
@@ -79,4 +79,157 @@ test('no zone for the country means not deliverable', () => {
   const s = { ...shop, shipping: { enabled: true, zones: [{ countries: ['TH'], price: 3 }] } };
   const r = priceOrder(s, [{ id: 'mug', qty: 1, opt: [] }], { country: 'US' });
   assert.equal(r.deliverable, false);
+});
+
+// ---------------------------------------------------------------- wholesale
+const ws = {
+  currency: 'USD',
+  products: {
+    hammock: {
+      price: 45, ship: true, wholesale: true, cart: true,
+      tiers: [{ min: 50, price: 27 }, { min: 10, price: 32 }],
+      options: [{ values: [{ price: 0 }, { price: 3 }] }],
+    },
+    quoteOnly: { price: 20, ship: true, wholesale: true, cart: false, tiers: [{ min: 10, price: 15 }], options: [] },
+    mug: { price: 18, options: [], ship: true },
+  },
+  shipping: { enabled: false },
+};
+
+test('volume prices count one product across its lines, then add option prices', () => {
+  const small = priceOrder(ws, [{ id: 'hammock', qty: 6, opt: [0] }, { id: 'hammock', qty: 3, opt: [1] }]);
+  assert.deepEqual(small.lines.map((l) => [l.unit, l.tier]), [[4500, undefined], [4800, undefined]]);
+  const ten = priceOrder(ws, [{ id: 'hammock', qty: 6, opt: [0] }, { id: 'hammock', qty: 4, opt: [1] }]);
+  assert.deepEqual(ten.lines.map((l) => [l.unit, l.total, l.tier]), [[3200, 19200, 10], [3500, 14000, 10]]);
+  assert.equal(ten.subtotal, 33200);
+  const fifty = priceOrder(ws, [{ id: 'hammock', qty: 50, opt: [1] }, { id: 'mug', qty: 2, opt: [] }]);
+  assert.deepEqual(fifty.lines.map((l) => [l.id, l.unit, l.tier]), [['hammock', 3000, 50], ['mug', 1800, undefined]]);
+});
+
+test('volume prices work for any product id', () => {
+  const s = { ...ws, products: { constructor: { price: 45, ship: true, wholesale: true, tiers: [{ min: 10, price: 32 }], options: [] } } };
+  assert.equal(priceOrder(s, [{ id: 'constructor', qty: 10, opt: [] }]).lines[0].unit, 3200);
+});
+
+test('"cart": false keeps the normal price in the cart', () => {
+  const r = priceOrder(ws, [{ id: 'quoteOnly', qty: 20, opt: [] }]);
+  assert.equal(r.lines[0].unit, 2000);
+  assert.equal(r.lines[0].tier, undefined);
+});
+
+test('wholesale products allow up to 9999 per line, others 99', () => {
+  assert.equal(maxQty(ws.products.hammock), MAX_QTY_WHOLESALE);
+  assert.equal(maxQty(ws.products.mug), MAX_QTY);
+  const r = priceOrder(ws, [{ id: 'hammock', qty: 9999, opt: [0] }, { id: 'hammock', qty: 10000, opt: [0] }, { id: 'mug', qty: 100, opt: [] }]);
+  assert.equal(r.lines.length, 1);
+  assert.equal(r.lines[0].total, 9999 * 2700);
+  assert.deepEqual(r.errors.map((e) => [e.id, e.code]), [['hammock', 'qty'], ['mug', 'qty']]);
+  assert.equal(tierFor([{ min: 10, price: 1 }], 9), null);
+});
+
+const quote = (extra = {}) => ({
+  status: 'sent', deposit: 30, validUntil: '2027-01-31', paid: { deposit: null, balance: null, full: null },
+  items: [{ qty: 20, price: 32 }, { qty: 20, price: 1.5 }],
+  samples: [{ qty: 1, price: 45 }],
+  shipping: { price: 85 }, discount: 10,
+  ...extra,
+});
+
+test('quote totals in minor units: lines, discount, shipping, deposit and balance', () => {
+  const t = quoteTotals(quote(), 'USD');
+  assert.deepEqual(t, { items: 67000, samples: 4500, subtotal: 71500, discount: 1000, shipping: 8500, total: 79000, deposit: 23700, balance: 55300 });
+  // Deposits are rounded to the smallest unit and the balance is the rest.
+  const odd = quoteTotals(quote({ items: [{ qty: 3, price: 33.33 }], samples: [], discount: 0, shipping: { price: 0 }, deposit: 33 }), 'USD');
+  assert.equal(odd.total, 9999);
+  assert.equal(odd.deposit, 3300); // 3299.67 → 3300
+  assert.equal(odd.deposit + odd.balance, odd.total);
+});
+
+test('quote totals: sub-cent unit prices and zero-decimal currencies', () => {
+  assert.equal(lineMinor(0.035, 10000, 'USD'), 35000);
+  assert.equal(lineMinor(0.0349, 3, 'USD'), 10); // 10.47 cents → 10
+  assert.equal(lineMinor(12.5, 3, 'JPY'), 38); // 37.5 yen → 38
+  const krw = quoteTotals({ items: [{ qty: 7, price: 1999.5 }], samples: [], shipping: { price: 3000 }, discount: 0, deposit: 30 }, 'KRW');
+  assert.equal(krw.items, 13997); // 13996.5 → 13997
+  assert.equal(krw.total, 16997);
+  assert.equal(krw.deposit, 5099); // 5099.1 → 5099
+  assert.equal(krw.balance, 11898);
+  const jpy = quoteTotals({ items: [{ qty: 1, price: 1001 }], samples: [], deposit: 50 }, 'JPY');
+  assert.deepEqual([jpy.deposit, jpy.balance], [501, 500]); // 500.5 → 501
+});
+
+test('quote totals: a discount never makes the total negative, bad numbers cannot be paid', () => {
+  const t = quoteTotals(quote({ discount: 5000 }), 'USD');
+  assert.equal(t.discount, t.subtotal);
+  assert.equal(t.total, 8500);
+  assert.ok(Number.isNaN(quoteTotals(quote({ items: [{ qty: 2, price: 'abc' }] }), 'USD').total));
+  assert.ok(Number.isNaN(quoteTotals(quote({ items: [{ qty: 1.5, price: 10 }] }), 'USD').total));
+  assert.ok(Number.isNaN(quoteTotals(quote({ shipping: { price: -1 } }), 'USD').total));
+  // 0 % and 100 % mean one payment
+  assert.equal(quoteTotals(quote({ deposit: 0 }), 'USD').deposit, 0);
+  assert.equal(quoteTotals(quote({ deposit: 100 }), 'USD').deposit, 0);
+});
+
+test('a received deposit keeps its amount when the quote changes later', () => {
+  // 30 % of 790.00 = 237.00 was paid; then 10 more pieces at 32.00 were added.
+  const changed = quote({ paid: { deposit: '2026-12-01' }, depositAmount: 237, items: [{ qty: 30, price: 32 }, { qty: 20, price: 1.5 }] });
+  const t = quoteTotals(changed, 'USD');
+  assert.equal(t.total, 79000 + 32000);
+  assert.equal(t.deposit, 23700);
+  assert.equal(t.balance, 111000 - 23700);
+  // Never a negative balance, and a bad amount cannot be paid.
+  assert.equal(quoteTotals(quote({ depositAmount: 5000 }), 'USD').balance, 0);
+  assert.ok(Number.isNaN(quoteTotals(quote({ depositAmount: 'x' }), 'USD').balance));
+  // One payment (0 %): the recorded deposit amount does not apply.
+  assert.equal(quoteTotals(quote({ deposit: 0, depositAmount: 100 }), 'USD').deposit, 0);
+});
+
+test('quoteDue: what the buyer can pay now', () => {
+  const day = '2026-12-05';
+  assert.deepEqual(quoteDue(quote(), day), ['deposit', 'full']);
+  assert.deepEqual(quoteDue(quote({ status: 'draft' }), day), []);
+  assert.deepEqual(quoteDue(quote({ status: 'canceled' }), day), []);
+  assert.deepEqual(quoteDue(quote({ status: 'delivered' }), day), []);
+  assert.deepEqual(quoteDue(quote({ deposit: 0 }), day), ['full']);
+  assert.deepEqual(quoteDue(quote({ deposit: 100 }), day), ['full']);
+  assert.deepEqual(quoteDue(quote({ status: 'production', paid: { deposit: '2026-12-01' } }), day), ['balance']);
+  assert.deepEqual(quoteDue(quote({ paid: { deposit: '2026-12-01', balance: '2026-12-04' } }), day), []);
+  assert.deepEqual(quoteDue(quote({ paid: { full: '2026-12-01' } }), day), []);
+  // Expired: nothing until the seller extends it, unless something was paid already.
+  assert.deepEqual(quoteDue(quote({ validUntil: '2026-12-04' }), day), []);
+  assert.deepEqual(quoteDue(quote({ validUntil: '2026-12-05' }), day), ['deposit', 'full']);
+  assert.deepEqual(quoteDue(quote({ validUntil: '2026-11-01', paid: { deposit: '2026-10-20' } }), day), ['balance']);
+  // A deposit was paid but the seller changed to one payment: never ask for the full amount again.
+  assert.deepEqual(quoteDue(quote({ deposit: 0, paid: { deposit: '2026-12-01' } }), day), []);
+});
+
+test('units: plural forms per language, English fallback', () => {
+  const table = { en: { piece: { name: 'piece', one: '{n} piece', other: '{n} pieces' } }, ko: { piece: { name: '개', other: '{n}개' } }, pl: { piece: { name: 'sztuka', one: '{n} sztuka', few: '{n} sztuki', many: '{n} sztuk', other: '{n} sztuki' } } };
+  assert.equal(unitText(table, 'en', 'piece', 1), '1 piece');
+  assert.equal(unitText(table, 'en', 'piece', 1500), '1,500 pieces');
+  assert.equal(unitText(table, 'ko', 'piece', 20), '20개');
+  assert.equal(unitText(table, 'pl', 'piece', 3), '3 sztuki');
+  assert.equal(unitText(table, 'pl', 'piece', 5), '5 sztuk');
+  assert.equal(unitText(table, 'th', 'piece', 1), '1 piece');
+  assert.equal(unitText(table, 'th', 'box', 2), '2 box');
+  assert.equal(unitName(table, 'ko', 'piece'), '개');
+});
+
+test('dates must be real calendar days', () => {
+  assert.equal(isDay('2028-02-29'), true);
+  assert.equal(isDay('2026-02-29'), false);
+  assert.equal(isDay('2026-02-31'), false);
+  assert.equal(isDay('2026-13-01'), false);
+  assert.equal(isDay('26-01-01'), false);
+  assert.equal(isDay(null), false);
+});
+
+test('quote ids are 12 random a-z0-9 characters; base64url round trip', () => {
+  const ids = new Set(Array.from({ length: 200 }, () => quoteId()));
+  assert.equal(ids.size, 200);
+  for (const id of ids) assert.match(id, /^[a-z0-9]{12}$/);
+  const text = JSON.stringify({ name: 'Camp Forest 캠프', notes: 'Logo? ✓' });
+  const enc = toBase64Url(text);
+  assert.match(enc, /^[A-Za-z0-9_-]+$/);
+  assert.equal(fromBase64Url(enc), text);
 });

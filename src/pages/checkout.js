@@ -94,6 +94,7 @@ export function cart(ctx) {
     <div class="line-main">
       <a class="line-t" data-l-link data-l-name></a>
       <p class="line-opt muted" data-l-opt></p>
+      <p class="line-tier" data-l-tier hidden></p>
       <div class="line-row">
         <div class="qty qty-sm">
           <button type="button" class="qty-b" data-l-dec aria-label="${t('cart.decrease')}">${icon('minus')}</button>

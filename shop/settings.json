@@ -393,6 +393,12 @@
     "privacy": "",
     "terms": ""
   },
+  "wholesale": {
+    "enabled": true,
+    "origin": "TH",
+    "taxId": "0000000000000",
+    "talk": true
+  },
   "poweredBy": true,
   "demo": true
 }

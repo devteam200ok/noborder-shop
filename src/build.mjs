@@ -11,12 +11,13 @@ import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { html, minify, attrs, plain } from './lib/html.js';
-import { loadLocales, translator, pick } from './lib/i18n.js';
+import { loadLocales, translator, pick, unitTable } from './lib/i18n.js';
 import { loadShop } from './lib/data.js';
 import { imageSize } from './lib/images.js';
-import { PAYPAL_CURRENCIES } from './shared/order.js';
+import { PAYPAL_CURRENCIES, QUOTE_PARTS, UNITS, unitText } from './shared/order.js';
 import * as shopPages from './pages/shop.js';
 import * as checkoutPages from './pages/checkout.js';
+import * as wholesalePages from './pages/wholesale.js';
 import { admin as adminPage } from './pages/admin.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -36,12 +37,18 @@ if (shop.errors.length) {
   process.exit(1);
 }
 if (CHECK) {
-  console.log(`✓ Data OK: ${shop.products.length} products, ${shop.settings.languages.length} languages, ${Object.keys(packs).length} language packs.`);
+  console.log(`✓ Data OK: ${shop.products.length} products, ${shop.quotes.length} quotes, ${shop.settings.languages.length} languages, ${Object.keys(packs).length} language packs.`);
   process.exit(0);
 }
 
 const s = shop.settings;
 const products = shop.products;
+const quotes = shop.quotes;
+// Wholesale (volume prices, quote requests) is shown only when the owner turns it on.
+// Quote pages are built in any case: buyers may still have their links.
+const WS = s.wholesale.enabled;
+const UNIT_TABLE = unitTable(packs);
+const units = (lang, unit, n) => unitText(UNIT_TABLE, lang, unit, n);
 
 // ---------------------------------------------------------------- build info
 function readGit() {
@@ -122,6 +129,9 @@ emit('shop.js', bundle(['src/assets/shop.js']));
 emit('checkout.js', bundle(['src/shared/order.js', 'src/assets/checkout.js']));
 emit('admin.css', readFileSync(join(ROOT, 'src/assets/admin.css'), 'utf8'));
 emit('admin.js', bundle(['src/shared/icons.js', 'src/shared/order.js', 'src/assets/admin.js']));
+emit('wholesale.js', bundle(['src/shared/order.js', 'src/assets/wholesale.js']));
+emit('doc.css', readFileSync(join(ROOT, 'src/assets/doc.css'), 'utf8'));
+emit('doc.js', bundle(['src/assets/doc.js']));
 
 // Shop images are copied as they are. A file named "x.sm.webp" next to
 // "x.webp" is used as the small version in product grids.
@@ -174,7 +184,19 @@ function makeCtx(code) {
     abs: (p) => (s.url ? s.url + p : ''),
     img,
     asset: (n) => assets[n],
+    units: (unit, n, lang = code) => units(lang, unit, n),
   };
+}
+
+// Quote pages can be in any of the 52 languages, also ones the shop does not
+// offer. Their header and footer link to the shop in the default language then.
+function makeQuoteCtx(code) {
+  const ctx = makeCtx(code);
+  if (!s.languages.includes(code)) {
+    ctx.prefix = '';
+    ctx.href = (p) => p;
+  }
+  return ctx;
 }
 
 const sitemap = [];
@@ -195,20 +217,57 @@ for (const l of langs) {
   out(ctx, '/policies/', shopPages.policies(ctx));
   out(ctx, '/cart/', checkoutPages.cart(ctx), false);
   out(ctx, '/order/', checkoutPages.order(ctx), false);
+  if (WS) out(ctx, '/quote/', wholesalePages.rfq(ctx));
 }
 const def = makeCtx(s.language);
 write('404.html', minify(String(shopPages.notFound(def))));
 
+// Quotations: /q/<id>/ in the buyer's language, /q/<id>/<seller language>/ when
+// the seller's language is different, and three printable documents.
+const today = build.time.slice(0, 10);
+for (const q of quotes) {
+  const two = q.lang !== s.language;
+  const buyerPath = `/q/${q.id}/`;
+  const sellerPath = two ? `/q/${q.id}/${packs[s.language].path}/` : buyerPath;
+  const docs = { proforma: `/q/${q.id}/proforma/`, invoice: `/q/${q.id}/invoice/`, packing: `/q/${q.id}/packing/` };
+  const page = (path, doc) => { write(`${path.slice(1)}index.html`, minify(String(doc))); pageCount++; };
+  const tS = translator(packs, s.language);
+  // Chat messages from the buyer's page are repeated in the seller's language.
+  const sellerMsg = two ? { lang: s.language, t: Object.fromEntries(['quote.msgAsk', 'quote.msgPay', 'quote.msgPaid', ...QUOTE_PARTS.map((x) => `quote.part.${x}`)].map((k) => [k, tS(k)])) } : null;
+  page(buyerPath, wholesalePages.quote(makeQuoteCtx(q.lang), q, { today, self: buyerPath, docs, partner: s.language, seller: sellerMsg, other: two ? { lang: s.language, native: packs[s.language].native, href: sellerPath } : null }));
+  if (two) page(sellerPath, wholesalePages.quote(makeQuoteCtx(s.language), q, { today, self: sellerPath, docs, partner: q.lang, seller: null, other: { lang: q.lang, native: packs[q.lang].native, href: buyerPath } }));
+  for (const kind of Object.keys(docs)) page(docs[kind], wholesalePages.doc(makeQuoteCtx(s.language), q, kind, { tB: translator(packs, q.lang), bPack: packs[q.lang], back: buyerPath, units }));
+  // What the Worker needs to take a payment: numbers, status and labels.
+  const labels = {};
+  for (const code of new Set([q.lang, s.language])) {
+    const tr = translator(packs, code);
+    const pct = new Intl.NumberFormat(code).format(q.deposit);
+    labels[code] = Object.fromEntries(QUOTE_PARTS.map((part) => [part, tr('quote.payLine', { ref: q.ref, part: tr(`quote.part.${part}`, { pct }) }).slice(0, 200)]));
+  }
+  write(`data/quotes/${q.id}.json`, JSON.stringify({
+    ...wholesalePages.quoteNumbers(q),
+    title: (q.buyer.company || q.buyer.name).slice(0, 100),
+    labels,
+    paths: { [q.lang]: buyerPath, [s.language]: sellerPath },
+  }));
+}
+
 // ---------------------------------------------------------------- data for the browser and the Worker
 const L = (v, code) => pick(v, code, s.language);
-const prodData = (code) => Object.fromEntries(products.map((p) => [p.id, {
-  name: code ? L(p.name, code) : p.name,
-  price: p.price,
-  soldOut: p.soldOut,
-  ship: p.ship,
-  image: p.images[0] ? urlOf(existsSync(join(shopDir, p.images[0].replace(/(\.[a-z0-9]+)$/i, '.sm$1'))) ? p.images[0].replace(/(\.[a-z0-9]+)$/i, '.sm$1') : p.images[0]) : '',
-  options: p.options.map((o) => ({ name: code ? L(o.name, code) : o.name, values: o.values.map((v) => ({ name: code ? L(v.name, code) : v.name, price: v.price, soldOut: v.soldOut })) })),
-}]));
+const prodData = (code) => Object.fromEntries(products.map((p) => {
+  const w = WS ? p.wholesale : null;
+  return [p.id, {
+    name: code ? L(p.name, code) : p.name,
+    price: p.price,
+    soldOut: p.soldOut,
+    ship: p.ship,
+    image: p.images[0] ? urlOf(existsSync(join(shopDir, p.images[0].replace(/(\.[a-z0-9]+)$/i, '.sm$1'))) ? p.images[0].replace(/(\.[a-z0-9]+)$/i, '.sm$1') : p.images[0]) : '',
+    options: p.options.map((o) => ({ name: code ? L(o.name, code) : o.name, values: o.values.map((v) => ({ name: code ? L(v.name, code) : v.name, price: v.price, soldOut: v.soldOut })) })),
+    // Volume prices: priceOrder() uses tiers and cart in the browser and the Worker alike.
+    ...(w ? { wholesale: true, cart: w.cart, tiers: w.tiers, unit: w.unit, moq: w.moq, custom: w.custom, sample: w.sample } : {}),
+  }];
+}));
+const usedUnits = [...new Set(['piece', 'box', ...products.filter((p) => p.wholesale).map((p) => p.wholesale.unit)])];
 
 const sellerT = translator(packs, s.language);
 const pickKeys = (tr, prefixes) => {
@@ -230,15 +289,17 @@ write('data/shop.json', JSON.stringify({
   shipping: s.shipping,
   contacts: s.contacts,
   products: prodData(''),
-  locales: Object.fromEntries(Object.values(packs).map((p) => [p.code, { name: p.name, stripe: p.stripe, paypal: p.paypal, ai: p.ai, shipping: translator(packs, p.code)('cart.shipping') }])),
-  t: pickKeys(sellerT, ['notify.', 'checkout.pay.', 'cart.', 'checkout.name', 'checkout.phone', 'checkout.email', 'checkout.note', 'checkout.address', 'checkout.pickup', 'order.ref']),
+  locales: Object.fromEntries(Object.values(packs).map((p) => [p.code, { name: p.name, native: p.native, stripe: p.stripe, paypal: p.paypal, ai: p.ai, shipping: translator(packs, p.code)('cart.shipping') }])),
+  t: pickKeys(sellerT, ['notify.', 'checkout.pay.', 'cart.', 'checkout.name', 'checkout.phone', 'checkout.email', 'checkout.note', 'checkout.address', 'checkout.pickup', 'order.ref', ...(WS || quotes.length ? ['rfq.msg.', 'ws.custom.', 'quote.part.'] : [])]),
+  wholesale: WS,
+  units: WS || quotes.length ? unitTable(packs, { units: UNITS, langs: [s.language, 'en'] }) : undefined,
 }));
 
 for (const l of langs) {
   const ctx = makeCtx(l.code);
   const seller = l.code === s.language ? null : {
     lang: s.language,
-    t: pickKeys(sellerT, ['msg.', 'cart.', 'checkout.', 'order.ref']),
+    t: pickKeys(sellerT, ['msg.', 'cart.', 'checkout.', 'order.ref', ...(WS ? ['rfq.msg.', 'ws.custom.'] : [])]),
     products: Object.fromEntries(products.map((p) => [p.id, { name: L(p.name, s.language), options: p.options.map((o) => ({ name: L(o.name, s.language), values: o.values.map((v) => L(v.name, s.language)) })) }])),
   };
   write(`data/${l.code}.json`, JSON.stringify({
@@ -252,6 +313,8 @@ for (const l of langs) {
       pickup: { enabled: s.shipping.pickup.enabled, note: L(s.shipping.pickup.note, l.code) },
     },
     seller,
+    // Unit words with plural forms ("20 pieces") for the cart and the quote request.
+    units: WS ? unitTable(packs, { units: usedUnits, langs: [l.code, s.language, 'en'] }) : undefined,
   }));
 }
 
@@ -271,6 +334,7 @@ if (s.demo) {
   // Demo shops let visitors look around the admin without saving anything.
   const raw = { 'shop/settings.json': readFileSync(join(shopDir, 'settings.json'), 'utf8') };
   for (const f of readdirSync(join(shopDir, 'products')).filter((x) => x.endsWith('.json'))) raw[`shop/products/${f}`] = readFileSync(join(shopDir, 'products', f), 'utf8');
+  if (existsSync(join(shopDir, 'quotes'))) for (const f of readdirSync(join(shopDir, 'quotes')).filter((x) => x.endsWith('.json'))) raw[`shop/quotes/${f}`] = readFileSync(join(shopDir, 'quotes', f), 'utf8');
   write('admin/demo.json', JSON.stringify(raw));
 }
 
@@ -323,6 +387,12 @@ write('_headers', `/*
 /data/*
   Cache-Control: public, max-age=0, must-revalidate
 
+/q/*
+  X-Robots-Tag: noindex, nofollow
+
+/images/quotes/*
+  X-Robots-Tag: noindex, nofollow
+
 /admin/*
   ! Content-Security-Policy
   X-Robots-Tag: noindex, nofollow
@@ -331,5 +401,5 @@ write('_headers', `/*
 `);
 write('_routes.json', JSON.stringify({ version: 1, include: ['/api/*'], exclude: [] }));
 
-console.log(`✓ Built ${s.name}: ${pageCount} pages in ${langs.length} language(s), ${products.length} products, ${fileCount} files → ${relative(process.cwd(), OUT) || 'dist'}/ (${Date.now() - t0} ms)`);
+console.log(`✓ Built ${s.name}: ${pageCount} pages in ${langs.length} language(s), ${products.length} products${quotes.length ? `, ${quotes.length} quote(s)` : ''}, ${fileCount} files → ${relative(process.cwd(), OUT) || 'dist'}/ (${Date.now() - t0} ms)`);
 if (!s.url) console.log('  i Tip: set "url" in shop/settings.json (the admin does it for you) to get a sitemap and share previews.');

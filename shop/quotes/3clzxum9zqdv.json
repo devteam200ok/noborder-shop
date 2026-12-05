@@ -1,0 +1,131 @@
+{
+  "id": "3clzxum9zqdv",
+  "ref": "Q-261120-H4MC",
+  "created": "2026-11-20",
+  "currency": "USD",
+  "lang": "ko",
+  "buyer": {
+    "name": "Camp Forest",
+    "company": "",
+    "country": "KR"
+  },
+  "items": [
+    {
+      "product": "cotton-hammock",
+      "name": {
+        "en": "Handwoven Cotton Hammock",
+        "ko": "손으로 짠 면 해먹"
+      },
+      "options": {
+        "en": "Colour: Forest green",
+        "ko": "색상: 포레스트 그린"
+      },
+      "qty": 20,
+      "unit": "piece",
+      "price": 32,
+      "hs": "5608.90"
+    },
+    {
+      "product": "",
+      "name": {
+        "en": "Woven logo label, sewn on",
+        "ko": "로고 직조 라벨 (봉제 부착)"
+      },
+      "options": "",
+      "qty": 20,
+      "unit": "piece",
+      "price": 1.2,
+      "hs": "5807.10"
+    }
+  ],
+  "samples": [
+    {
+      "product": "cotton-hammock",
+      "name": {
+        "en": "Handwoven Cotton Hammock (Natural)",
+        "ko": "손으로 짠 면 해먹 (내추럴)"
+      },
+      "qty": 1,
+      "price": 45
+    }
+  ],
+  "shipping": {
+    "price": 85,
+    "method": "sea",
+    "incoterm": "DAP",
+    "weight": [
+      42,
+      "kilogram"
+    ],
+    "boxes": 2,
+    "boxSize": [
+      60,
+      40,
+      40,
+      "centimeter"
+    ]
+  },
+  "discount": 0,
+  "deposit": 30,
+  "depositAmount": 238.2,
+  "leadTime": [
+    3,
+    "week"
+  ],
+  "validUntil": "2026-12-20",
+  "origin": "TH",
+  "terms": {
+    "en": "Prices in US dollars. Production starts when the 30% deposit has arrived; the balance is due before shipping.\n\nShipping by sea to your address in Korea (DAP). Import duties and taxes in Korea are paid by the buyer.\n\nThe cotton is dyed by hand, so the colour may differ slightly from the photos.",
+    "ko": "가격은 미국 달러 기준입니다. 30% 계약금이 입금되면 제작을 시작하며, 잔금은 발송 전에 결제해 주세요.\n\n한국 주소지까지 해상 운송(DAP)으로 보내 드립니다. 한국의 수입 관세와 세금은 구매자가 부담합니다.\n\n면을 손으로 염색하므로 사진과 색상이 조금 다를 수 있습니다."
+  },
+  "status": "production",
+  "paid": {
+    "deposit": "2026-11-24",
+    "balance": null,
+    "full": null
+  },
+  "timeline": [
+    {
+      "date": "2026-11-20",
+      "step": "sent",
+      "note": {
+        "en": "Quotation sent, with one sample hammock in natural colour as discussed.",
+        "ko": "견적서를 보내 드렸습니다. 말씀하신 대로 내추럴 색상 샘플 해먹 1개를 포함했습니다."
+      },
+      "photos": [],
+      "tracking": ""
+    },
+    {
+      "date": "2026-11-22",
+      "step": "accepted",
+      "note": {
+        "en": "Order confirmed: 20 hammocks in forest green with your logo label.",
+        "ko": "주문이 확정되었습니다: 포레스트 그린 해먹 20개, 로고 라벨 부착."
+      },
+      "photos": [],
+      "tracking": ""
+    },
+    {
+      "date": "2026-11-24",
+      "step": "deposit",
+      "note": {
+        "en": "Deposit received. Thank you!",
+        "ko": "계약금을 받았습니다. 감사합니다!"
+      },
+      "photos": [],
+      "tracking": ""
+    },
+    {
+      "date": "2026-11-28",
+      "step": "production",
+      "note": {
+        "en": "The cotton is dyed and weaving has started. 8 of the 20 hammocks are finished.",
+        "ko": "면 염색을 마치고 직조를 시작했습니다. 해먹 20개 중 8개가 완성되었습니다."
+      },
+      "photos": [
+        "images/quotes/3clzxum9zqdv/weaving-k2m4.webp"
+      ],
+      "tracking": ""
+    }
+  ]
+}

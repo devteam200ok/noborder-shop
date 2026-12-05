@@ -20,11 +20,11 @@ const cart = {
   key: 'nb-cart',
   items() { const v = store.get(this.key, []); return Array.isArray(v) ? v : []; },
   save(items) { store.set(this.key, items); badge(); },
-  add(id, opt, qty) {
+  add(id, opt, qty, max = 99) {
     const items = this.items();
     const same = items.find((x) => x.id === id && JSON.stringify(x.opt || []) === JSON.stringify(opt));
-    if (same) same.qty = Math.min(99, same.qty + qty);
-    else items.push({ id, opt, qty });
+    if (same) same.qty = Math.min(max, same.qty + qty);
+    else items.push({ id, opt, qty: Math.min(max, qty) });
     this.save(items);
   },
   count() { return this.items().reduce((n, x) => n + (Number(x.qty) || 0), 0); },
@@ -164,13 +164,16 @@ document.addEventListener('keydown', (e) => {
   const form = $('form[data-add]');
   if (!form || !D.product) return;
   const P = D.product;
+  const MAX = P.max || 99;
   const qty = $('input[name="qty"]', form);
   const err = $('[data-form-err]', form);
+  const tierNote = $('[data-tier-note]', form);
 
   for (const b of $$('[data-step]', form)) {
     b.addEventListener('click', () => {
-      const n = Math.max(1, Math.min(99, (parseInt(qty.value, 10) || 1) + Number(b.dataset.step)));
+      const n = Math.max(1, Math.min(MAX, (parseInt(qty.value, 10) || 1) + Number(b.dataset.step)));
       qty.value = String(n);
+      updateTier();
     });
   }
 
@@ -189,13 +192,26 @@ document.addEventListener('keydown', (e) => {
       return r ? Number(r.value) : -1;
     });
   }
+  const optionsAdd = (sel) => sel.reduce((s, v, i) => s + (v >= 0 ? P.options[i][v] || 0 : 0), 0);
   function updatePrice() {
     const sel = selected();
+    updateTier();
     if (!priceEl || sel.some((x) => x < 0)) return;
-    const unit = P.price + sel.reduce((s, v, i) => s + (P.options[i][v] || 0), 0);
-    priceEl.textContent = fmt(unit);
+    priceEl.textContent = fmt(P.price + optionsAdd(sel));
+  }
+  // Volume price for this quantity plus what is already in the cart (the cart
+  // counts all options of a product together).
+  function updateTier() {
+    if (!tierNote || !P.tiers || !P.tiers.length) return;
+    const inCart = cart.items().filter((x) => x.id === P.id).reduce((n, x) => n + (Number(x.qty) || 0), 0);
+    const n = Math.max(1, Math.min(MAX, parseInt(qty.value, 10) || 1)) + inCart;
+    const tier = P.tiers.filter((x) => x.min <= n).pop();
+    const text = tier ? tier.note.replace('{price}', fmt(tier.price + optionsAdd(selected()))) : '';
+    if (tierNote.textContent !== text) tierNote.textContent = text;
+    tierNote.hidden = !tier;
   }
   form.addEventListener('change', () => { err.hidden = true; updatePrice(); });
+  qty.addEventListener('input', updateTier);
   updatePrice();
 
   let buy = false;
@@ -212,10 +228,11 @@ document.addEventListener('keydown', (e) => {
       if (first) first.focus();
       return;
     }
-    const n = Math.max(1, Math.min(99, parseInt(qty.value, 10) || 1));
-    cart.add(P.id, sel, n);
+    const n = Math.max(1, Math.min(MAX, parseInt(qty.value, 10) || 1));
+    cart.add(P.id, sel, n, MAX);
     if (buy) { location.href = `${D.prefix}/cart/`; return; }
     toast(T('product.added'), { href: `${D.prefix}/cart/`, text: T('product.viewCart') });
+    updateTier();
   });
 
   // Gallery: thumbnails follow the swipe position.
